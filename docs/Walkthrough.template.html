@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<title>Forma Closet · Interactive tour</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#e8eff5;background:#0b0f15;font:16px/1.53 "Segoe UI",sans-serif}button{color:inherit;font:inherit;cursor:pointer;background:none;border:0;border-radius:10px}
+button:focus-visible{outline:2px solid #68e4d1;outline-offset:3px}
+main{width:min(97vw,1460px);margin:0 auto;padding:18px 22px 24px}header,.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{height:56px;border-bottom:1px solid #233243;padding-bottom:16px;margin-bottom:22px}
+header span:first-child{color:#65dfce;letter-spacing:4px;font-weight:600;font-size:15px}header span:first-child:before{content:"";display:inline-block;width:10px;height:10px;background:currentColor;border-radius:50%;margin-right:12px}
+header small{color:#aab8ca;margin-left:auto}#language{font-size:14px;background:#1a2531;padding:6px 12px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(282px,26vw,356px);gap:30px}
+.stage{display:grid;place-items:center;min-height:440px;background:radial-gradient(ellipse at 45% 45%,#19312f 0,#111a24 62%,#111821 95%);border:1px solid #1d2c37;border-radius:18px;padding:12px}
+#frame{position:relative;width:100%;margin:auto}img{display:block;width:100%;height:auto;filter:drop-shadow(0 10px 24px #0005)}
+.spot{position:absolute;background:transparent;border-radius:7px}.spot.lead{outline:1.5px dashed #e6c286;outline-offset:2px}.spot:focus-visible,.spot:hover{outline:2px solid #66ecda;background:#6cfae30d;box-shadow:0 0 0 3px #1f696780}
+aside{display:flex;flex-direction:column;justify-content:center;align-items:stretch;padding:8px 0}
+#step{font:600 13px "Segoe UI",sans-serif;color:#69decb;letter-spacing:.14em;text-transform:uppercase}
+h1{font-size:clamp(24px,2.1vw,36px);line-height:1.13;margin:14px 0;font-weight:600;letter-spacing:-.03em}
+p{margin:0 0 15px;color:#b9c9d9}#tip{font-size:14px;color:#e6f4f2;margin:0;padding:13px 15px;border-radius:10px;background:#18292c;border:1px solid #274745}
+.actions{margin:18px 0;gap:10px}.actions button{padding:10px 16px;background:#1b2734}
+#next{flex:1;background:#64dace;color:#0b2221;font-weight:650}button:hover{filter:brightness(1.16)}
+#steps{display:grid;gap:3px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#steps button{text-align:left;font-size:14px;color:#9eb0c4;padding:7px}#steps button span{font-size:12px;color:#698091;padding-right:7px}
+#steps button[aria-current=step]{background:#1b2b35;color:#72e6d5}
+footer{padding-top:16px;color:#879fb5;font-size:13px}
+@media (max-width:980px){main{width:100%;padding:12px}.layout{grid-template-columns:1fr;gap:12px}.stage{min-height:0;padding:0}aside{max-width:730px;margin:auto}header{margin-bottom:12px;height:auto;padding-bottom:10px;gap:8px}header small{font-size:12px}header span:first-child{font-size:12px;letter-spacing:2px}}
+@media(max-width:540px){header small{display:none}#steps button{font-size:13px}.stage{border:0}header{gap:4px}}
+</style></head>
+<body><main>
+<header><span>FORMA / CLOSET</span><small>Interactive tour · Offline</small><button id="language">Deutsch</button></header>
+<div class="layout"><div class="stage"><div id="frame"><img id="screen" alt=""><div id="spots"></div></div></div>
+<aside>
+<div aria-live="polite"><div id="step"></div><h1 id="heading"></h1><p id="text"></p><p id="tip"></p></div>
+<div class="actions"><button id="back" aria-label="Previous">←</button><button id="next"></button></div>
+<nav id="steps" aria-label="Tour steps"></nav>
+<footer>These screens come from the plugin's own ImGui code with a test wardrobe. This tour runs locally. It cannot change your game or connect to a chat.</footer>
+</aside></div>
+</main><script>
+const screens = __RENDERED_SCREENS__;
+const steps = [
+ ['wardrobe','Wardrobe','Build around a favorite.','Browse by garment, maker or slot. The three checked pieces form a draft. The gold lock keeps the necklace you already wear.','Open Color or select the sweater here. In game, right-click a piece for details.'],
+ ['colors','Color','Find a color in your closet.','Forma Closet estimates colors from its own garment thumbnails, even if the name says nothing about color. You can filter by 13 color families.','Choose Red to see the sweater details. In game the filter shows matching cards. Dyes, shadows and trim can change the result.'],
+ ['details','Details','Teach it your style.','Give a piece your own tags, mark it as a favorite or exclude it from the stylist. You can still use excluded pieces manually.','For the next example we clear the draft and unlock the necklace so each look can be different.'],
+ ['setup','Connection','Choose your chat.','Run /formacloset setup, choose Codex or Claude and follow the setup prompts. Enable stylist for this session. Keep the window open.','Photos and temporary try-ons are separate permissions. Leave both off to start with suggestions only.'],
+ ['ask','Your request','Ask in your own words.','In the connected chat, try “Use Forma Closet to pick three looks from my wardrobe. Give me something festive, an evening outfit and a casual weekend look.”','You can also use Mix outfits to get suggestions locally without a chat.'],
+ ['stylist','Option A','Compare three looks.','A pairs a bright sweater with a pale skirt and tall boots. The panel on the right lists every change. Choosing a card leaves your character as she is.','Pick B or C in the screenshot. In this tour the cards show example replies.'],
+ ['choice-c','Option C','See the alternative.','A hoodie, skirt and sneakers take the outfit in a more casual direction. You could ask the stylist to keep the hoodie and replace the shoes.','Select the middle card to inspect the evening outfit.'],
+ ['choice-b','Option B','Try the evening look.','The coat, heels and pendant use three slots. Before previewing, check the panel on the right. You can also take a suggestion back to the wardrobe to edit it.','Click Try on. An assistant can request this only when you allow temporary try-ons.'],
+ ['preview','Try on','Review before keeping.','The eye on B marks the active preview. In game, look at your character from different angles. Revert ends the preview. Save records the pieces for later.','Click Keep to see the last confirmation. Nothing in this walkthrough changes the game.'],
+ ['confirm','Decision','You have the final say.','The confirmation lists the exact pieces. Confirming in game updates your active Penumbra collection and Glamourer equipment. The assistant has no tool for this.','In this example we cancel and revert. Next, save the combination without wearing it.'],
+ ['save','Save','Save a look for later.','Give the outfit a name. Save stores the clothing choices in Forma Closet and leaves your appearance alone.','Save “After hours” and look for it under My outfits.'],
+ ['outfits','Outfits','Bring back a look.','Use Review to reopen a saved outfit. The Mod Closet 2 tab lets you inspect compatible pieces from previous looks and reports any missing items.','To try the real plugin, load FormaCloset.dll in Dalamud and run /formacloset.']
+];
+const el = id => document.getElementById(id);
+let lang = 'en', page = 0;
+const clicks = [
+ [[330,182,134,30,1],[24,219,151,212,2]],[[406,388,196,25,2],[406,237,196,25,0]],
+ [[24,145,106,33,0],[826,48,150,35,3]],[[36,434,468,34,4]],
+ [[24,407,644,40,3],[510,145,158,30,5]],
+ [],[],[[24,728,142,34,8]],[[834,728,142,34,9],[176,728,142,34,7]],
+ [[737,694,133,44,7]],[[415,758,120,43,11],[540,758,87,43,7]],[[148,231,102,40,7]]
+];
+function show(n){
+ page = (n+steps.length)%steps.length;
+ const [name,short,heading,body,tip] = steps[page];
+ el('step').textContent = String(page+1).padStart(2,'0')+' / '+steps.length+'    '+short;
+ el('heading').textContent = heading;
+ el('text').textContent = body;
+ el('tip').textContent = tip;
+ el('next').textContent = page === steps.length-1 ? 'Back to wardrobe  ↺' : 'Next  ·  '+steps[page+1][1]+'  →';
+ const w=name==='outfits'?776:name==='setup'?1024:1000, h=name==='outfits'?606:name==='setup'?858:812;
+ el('frame').style.maxWidth='min('+w+'px, max(390px, calc((100vh - 144px) * '+w/h+')))';
+ el('screen').src = screens[name+'-'+lang];
+ el('screen').alt = 'Forma Closet · '+short+' ('+lang+')';
+ el('spots').replaceChildren();
+ const rects = [...clicks[page]];
+ if(page>=5&&page<=7) [5,7,6].forEach((target,i)=>{if(page!==target)rects.push([24+219*i,215,205,225,target]);});
+ if(page<9 || page===11) [0,11,5,3].forEach((target,i)=>{if(page!==target)rects.push([24+(w-40)*i/4,90,(w-40)/4-10,35,target]);});
+ rects.forEach(([x,y,a,b,dest])=>{
+   const button = document.createElement('button');
+   button.className = 'spot'+(page+1===dest ? ' lead':'');
+   const title = 'Show '+steps[dest][1];
+   button.title=title; button.setAttribute('aria-label',title);
+   button.style.cssText = 'left:'+100*x/w+'%;top:'+100*y/h+'%;width:'+100*a/w+'%;height:'+100*b/h+'%';
+   button.onclick=()=>show(dest);el('spots').append(button);
+ });
+ [...el('steps').children].forEach((b,i)=>b.setAttribute('aria-current',i===page?'step':'false'));
+}
+steps.forEach((s,i)=>{
+ const b=document.createElement('button');const num=document.createElement('span');
+ num.textContent=String(i+1).padStart(2,'0');b.append(num,s[1]);b.onclick=()=>show(i);el('steps').append(b);
+});
+el('language').onclick=()=>{lang=lang==='en'?'de':'en';el('language').textContent=lang==='de'?'English UI':'Deutsch';show(page);};
+const start = steps.findIndex(entry=>entry[0]===location.hash.slice(1));
+el('back').onclick=()=>show(page-1);el('next').onclick=()=>show(page+1);
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(page+1);if(e.key==='ArrowLeft')show(page-1);});
+show(start>=0?start:0);
+</script></body></html>

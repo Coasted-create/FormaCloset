@@ -1,0 +1,67 @@
+# Using the stylist
+
+Forma Closet runs inside Dalamud. The chat continues in Codex or Claude. The plugin never asks for an API key. The local bridge speaks MCP on standard input and output and uses a named pipe for each request. It opens no HTTP port. The client you choose controls model access and any remote processing of tool results.
+
+## First connection
+
+1. Open `/formacloset setup` on your character. Wait for the wardrobe to finish indexing. Use **Prepare project only** if you prefer to inspect the generated files before opening the client.
+2. Open the project for your client. The setup panel can copy the project path. It lives under `%LOCALAPPDATA%\FormaCloset\Assistant`. Repeated setup reuses an identical project. Changed helper files cause a fresh project to be created alongside the existing one.
+3. Trust the project and allow the `forma_closet` server after reviewing it. Use **Enable stylist** in the plugin. Keep the main window open. The status shows the last tool and the number of calls.
+4. Ask the chat to run `closet_status` and tell you how many pieces it can use. If the wardrobe is still loading, wait for the in-game count. Try a styling request. Compare the results in **Stylist**.
+
+| Client | Configuration | Starting a chat |
+| --- | --- | --- |
+| Codex | Project-local `.codex/config.toml` and `AGENTS.md` | Open the generated project in Codex or launch Codex CLI in that directory. |
+| Claude Code | Project-local `.mcp.json` and `CLAUDE.md` | Open Claude Code in that directory. Approve the project server when prompted. |
+| Claude Desktop | `claude-desktop.example.json` and a guide | Choose **Add server** when you want the wizard to update the Desktop configuration, then fully quit and restart Claude Desktop. |
+
+The Desktop installer checks the existing `forma_closet` entry. It leaves conflicting entries untouched. When editing an existing configuration it makes a uniquely named backup. The example contains one `mcpServers` entry. Merge only that entry if configuring it manually. To remove it later, remove only `forma_closet` from the client's MCP configuration and restart the client. A project-scoped connection is available in that project. You can always refuse requests immediately in the plugin with `/formacloset off`.
+
+## Try a conversation
+
+> Use Forma Closet to pick three outfits for an evening at a jazz club. Keep my boots and necklace. I like lace and dark red. Check available garment photos if I enabled them. Explain which details you verified and send the choices to the Stylist tab.
+
+> Keep the jacket from B. Find something less formal for the legs. Show me two alternatives.
+
+> Try on the second choice temporarily. Leave it for me to inspect.
+
+> Revert your preview.
+
+Locks are enforced for all pieces a package may affect. Add a specific garment to the **Wardrobe** draft to make it mandatory in every assistant suggestion. **Avoid** filters case-insensitive text fragments in the metadata and personal tags. Use exclusions for a precise block. If an excluded piece is in your draft, remove it before asking for suggestions. Your chat can only judge visual details it has received. Check the final fit yourself.
+
+## Access and boundaries
+
+- Access starts disabled. **Enable stylist** allows other processes running as your Windows user to query the local interface. The pipe accepts one client at a time. This is a local account boundary. It does not authenticate a particular chat provider.
+- The model can see eligible names, makers, tags, fit hints, slot assignments, favorites, visible saved outfit names and notes, style preferences, draft and relevant current clothing. It uses short-lived item IDs. Folder paths, Penumbra collections and raw character profiles are outside the tool schema. Names and notes may themselves contain personal information.
+- **Share garment photos** allows the chat to see approximate thumbnail colors and request up to six matching, generated clothing thumbnails per call. Results can be processed by the chat provider. The tool does not expose a path argument, game screenshot, cover art or arbitrary file reader. Revoking permission stops future requests. It cannot retract results already delivered.
+- **Allow temporary try-ons** enables preview and revert for an assistant proposal. The assistant cannot interrupt a manual preview. Revoking this permission or disconnecting asks Forma Closet to restore an active assistant preview. Closing the main window also ends a manual try-on. Character changes, unload or 30 minutes without calls end the assistant session.
+- The plugin validates the session, current wardrobe revision, slot, package, fit and locks. It refuses to use a stale board or changed actor. A preview request acknowledges a request for redraw. The game is the place to verify the final result. Only the player can use **Keep**.
+
+## MCP tools
+
+| Tool | Purpose |
+| --- | --- |
+| `closet_status` | Read session, revision, eligible counts, locks, worn pieces, draft, permissions and the current chat's proposals. Check which card is selected and which is actually being previewed. |
+| `closet_search` | Search by words, shelf, technical slot, newest, favorites, sets or a specific item's set. With photos enabled, use `color` for one of the preview color families. Use offset to page through up to 40 results at a time. |
+| `closet_photos` | Request eligible thumbnails by item ID with photo permission. |
+| `closet_saved` | Read compatible Forma Closet saves, ten per page. The private suggestion history is excluded. |
+| `closet_ideas` | Generate local combinations from actual sets, tags, preferences and a seed. |
+| `closet_propose` | Post one to three distinct named outfits with reasons. Include all draft items. |
+| `closet_preview` | Request a temporary preview for the current board and choice 1, 2 or 3. |
+| `closet_revert` | End the current assistant preview. |
+
+Start with `closet_status`. Use the session and revision in every other request. After a proposal, use the returned board and revision. Refresh status when a revision changes, a redraw finishes or a request times out. Verify the current state before retrying a change. The server exposes no general game command, direct mod toggle, file operation or permanent commit tool.
+
+With photo sharing enabled, `previewColors` shows estimates by family. If `readingColors` is true the index may still be incomplete. Use the color filter for shortlisting, then request the actual thumbnails. Color coverage is approximate and can include trim or shadows. Dyed equipment can look different in game.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| The chat cannot see Forma Closet | Open the exact generated project and start a fresh chat. Check project trust and MCP approval. Re-run setup after a client or PowerShell update if its path changed. |
+| Status says unavailable | Open `/formacloset setup` in game, enable the stylist again and leave the window open. Only one instance may listen. |
+| Wardrobe has fewer pieces than Mod Closet 2 | Some packages affect other systems or have no compatible slot. Check hidden shelves, body tags and exclusions. Use **More tools** for detailed inspection. |
+| A previous look has skipped pieces | Review the displayed subset. Resolve missing mods, locks or unsupported combinations before using it. |
+| Try on is unavailable | Check Penumbra and Glamourer, the active character, loading, combat, duties, GPose and competing temporary settings. End other try-ons, wait for the redraw and refresh status. |
+| A garment has no photo | Matching generated thumbnails are optional. Check photo settings or request suggestions from names and tags. A cover visible in game does not automatically qualify for sharing. |
+| You only want local suggestions | Leave the connection off. Choose **Stylist → Mix outfits** and use keywords such as lace or boots. |

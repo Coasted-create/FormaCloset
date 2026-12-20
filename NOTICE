@@ -1,0 +1,32 @@
+Mod Closet 2
+Copyright 2026 Coasted-create and contributors
+
+Mod Closet 2 talks to Penumbra (https://github.com/xivdev/Penumbra) and
+Glamourer (https://github.com/Ottermandias/Glamourer) through the interfaces
+those plugins offer to other plugins. It does not include their code.
+
+Mod Closet 2 is not affiliated with Penumbra, Glamourer, Dalamud or SQUARE ENIX.
+FINAL FANTASY XIV © SQUARE ENIX CO., LTD.
+Sculpt+
+Copyright 2026 Coasted-create and contributors
+
+This product includes the bone name table of Customize+
+(https://github.com/Aether-Tools/CustomizePlus), file
+CustomizePlus/Core/Data/BoneData.cs, licensed under the Apache License,
+Version 2.0. It is shipped as src/Sculpt/bones.csv, with one row per bone
+(later rows of the original table replace earlier ones of the same bone).
+
+Sculpt+ is not affiliated with Customize+, Dalamud or SQUARE ENIX.
+FINAL FANTASY XIV © SQUARE ENIX CO., LTD.
+
+Forma
+Private development fork of Sculpt+ 0.2.2, revision c6d5782c3507ed1cf830ecb66349d6b2c251cd3c.
+The plugin identity, user interface, editing tools, safety checks, storage,
+tests and build configuration have been modified for Forma.
+Forma is independent of the upstream projects. No endorsement is implied.
+
+Forma Closet
+Separate development fork of Mod Closet 2 v0.8.1.0, using the Forma 2.3.2
+theme, local connection and assistant setup. Modified for independent
+installation, wardrobe browsing, outfit composition and assistant access.
+The referenced Customize+ table from Sculpt+ is not included in this plugin.

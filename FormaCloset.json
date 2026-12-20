@@ -1,0 +1,12 @@
+{
+  "Author": "Forma Closet contributors, based on work by Coasted-create",
+  "Name": "Forma Closet",
+  "InternalName": "FormaCloset",
+  "AssemblyVersion": "1.2.1.0",
+  "Punchline": "Browse your wardrobe and let Codex or Claude style an outfit.",
+  "Description": "Open /formacloset to browse Penumbra clothing, compose looks and try them on with Glamourer. The optional local MCP connection lets Codex and Claude suggest outfits. You control previews and decide what to keep. Independent of Forma and Mod Closet 2.",
+  "ApplicableVersion": "any",
+  "DalamudApiLevel": 15,
+  "Tags": ["wardrobe", "penumbra", "glamourer", "outfits", "mcp"],
+  "LoadPriority": 0
+}
