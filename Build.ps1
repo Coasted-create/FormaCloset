@@ -9,6 +9,7 @@ param(
     [switch]$Mcp,
     [switch]$Clients,
     [switch]$Render,
+    [string]$Sqpack,
     [string]$ThumbnailList
 )
 Set-StrictMode -Version Latest
@@ -26,6 +27,7 @@ try {
     if ($Mcp) { Invoke-ClosetBuildStep @($runner) }
     else { Invoke-ClosetBuildStep @($runner,'--logic') }
     if ($Clients) { Invoke-ClosetBuildStep @($runner,'--clients') }
+    if ($Sqpack) { Invoke-ClosetBuildStep @($runner,'--game',(Resolve-Path -LiteralPath $Sqpack).Path) }
     if ($Render) {
         $renderArgs = @($runner,'--render','.local/renders')
         if ($ThumbnailList) { $renderArgs += (Resolve-Path -LiteralPath $ThumbnailList).Path }

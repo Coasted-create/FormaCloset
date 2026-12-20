@@ -147,7 +147,7 @@ public enum StepState
 /// priority is raised, and only when they have their own settings and are not above the kept part already.
 /// </param>
 public sealed record TryRequest(PartKey Key, bool Nothing = false, IReadOnlyDictionary<string, List<string>>? Options = null, int Version = 0,
-    Hands Hand = Hands.Both, IReadOnlyList<string>? Under = null);
+    Hands Hand = Hands.Both, IReadOnlyList<string>? Under = null, Styling.DyePair Dyes = default, Styling.LinkedShape? Shape = null);
 
 /// <summary> A sentence from the wardrobe for the status line. <see cref="Serial"/> grows with every new one. </summary>
 public sealed record WardrobeMessage(string Text, bool IsError, int Serial, DateTime At)

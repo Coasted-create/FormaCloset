@@ -28,6 +28,7 @@ namespace FormaCloset;
 public sealed class Plugin : IDalamudPlugin
 {
     private const string Command = "/formacloset";
+    internal void OpenFormaSetup() => _commands.ProcessCommand("/forma closet");
 
     private readonly IDalamudPluginInterface _pi;
     private readonly ICommandManager _commands;
@@ -46,6 +47,8 @@ public sealed class Plugin : IDalamudPlugin
     private readonly IKeyState _keys;
     private readonly KeyFrame _keyFrame = new();
     private readonly ItemIndex _items;
+    internal ItemIndex GearIndex => _items;
+    internal IDalamudPluginInterface PluginInterface => _pi;
 
     /// <summary> "On you" (face C): the character's body on screen and the overlay drawn over it. </summary>
     private readonly BodyOnScreen _body;
@@ -446,6 +449,9 @@ public sealed class Plugin : IDalamudPlugin
                 return;
             case "outfits":
                 ShowStudio(Section.Outfits);
+                return;
+            case "studio":
+                ShowStudio(Section.Studio);
                 return;
             case "tools":
                 OpenTools();

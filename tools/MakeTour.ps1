@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $template = Get-Content -Raw -LiteralPath (Join-Path $root 'docs\Walkthrough.template.html')
 $screens = [ordered]@{}
-foreach ($name in 'wardrobe','colors','details','setup','ask','stylist','choice-c','choice-b','preview','confirm','save','outfits') {
+foreach ($name in 'wardrobe','colors','details','setup','ask','stylist','choice-c','choice-b','preview','confirm','save','outfits','compare','mod-options','toggle-on','paired') {
     foreach ($lang in 'en','de') {
         $key = "$name-$lang"
         $data = [IO.File]::ReadAllBytes((Join-Path $Renders "$key.png"))

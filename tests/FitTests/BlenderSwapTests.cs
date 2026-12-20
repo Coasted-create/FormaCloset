@@ -121,7 +121,13 @@ public class BlenderSwapTests
             System.Diagnostics.Process? run;
             try
             {
-                run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("python3", $"-m py_compile \"{f}\"") { RedirectStandardError = true });
+                // On Windows python3.exe may be a Store redirect next to a real python.exe.
+                string python = OperatingSystem.IsWindows() ? "python" : "python3";
+                run = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(python)
+                {
+                    ArgumentList = { "-I", "-m", "py_compile", f },
+                    RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true
+                });
             }
             catch (System.ComponentModel.Win32Exception)
             {

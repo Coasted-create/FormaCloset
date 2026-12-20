@@ -20,11 +20,11 @@ internal static class OutfitMixer
         var terms = Words.Terms(brief + " " + p.Brief).Where(w => w.Length > 2 && !Generic.Contains(w)).ToArray();
         var banned = Words.Banned(p.Avoid);
         var pool = index.All.Where(g => ClothingIndex.Eligible(g, p, locks, banned)).ToArray();
-        bool Match(Garment g,string term) => g.Search.Contains(term, StringComparison.Ordinal) ||
-            g.Label(p).Contains(term, StringComparison.OrdinalIgnoreCase) || colors && PreviewPalette.Matches(g.Colors,term);
+        bool Match(Garment g,string term) => g.Matches(term,p) || colors && PreviewPalette.Matches(g.Colors,term);
+        var memory = StyleMemory.Similar(pool,p);
         var baseScore = pool.ToDictionary(g => g.Key, g =>
             terms.Count(w => Match(g,w)) * 18
-            + (g.Favorite(p) ? 5 : 0) + (g.Fit == FitHint.Matches ? 2 : 0));
+            + StyleMemory.Score(g,p,memory) + (g.Favorite(p) ? 5 : 0) + (g.Fit == FitHint.Matches ? 2 : 0));
         var used = new HashSet<PartKey>();
         var looks = new List<Ensemble>();
         bool de = Loc.Language == "de";

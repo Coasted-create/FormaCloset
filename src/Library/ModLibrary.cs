@@ -145,6 +145,8 @@ public sealed class ModLibrary : ILibrary, IDisposable
         RestartDetection();
     }
 
+    // Immutable published records. Snapshot references on the framework thread.
+    internal LibMod[] ReviewSnapshot() => _mods.Values.ToArray();
     public LibMod? Mod(string directory)
         => _mods.TryGetValue(directory, out var mod) ? mod : null;
 

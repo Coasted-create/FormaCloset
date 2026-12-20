@@ -11,11 +11,15 @@ internal sealed partial class StudioView
 {
     private bool _onlyPicks;
     private Origin _shelfView = Origin.Saved;
+    private SavedOutfit? _repair;
     private void Rail()
     {
-        bool board = _section == Section.Stylist && _desk.Selection != null;
-        IReadOnlyList<Pick> choices = board ? _desk.Selection!.Pieces : _desk.Draft;
-        _theme.HeadingText(board ? T("Selected outfit","Gewähltes Outfit") : T("Your outfit","Dein Outfit"));
+        var selected = _section == Section.Stylist ? _desk.Selection : null;
+        var shown = selected ?? (_desk.Draft.Count==0 ? _desk.PreviewSettings : null);
+        bool board = shown!=null;
+        IReadOnlyList<Pick> choices = board ? shown!.Pieces : _desk.Draft;
+        _theme.HeadingText(selected!=null ? T("Selected outfit","Gewähltes Outfit") :
+            board ? T("Trying on","Vorschau") : T("Your outfit","Dein Outfit"));
         var width = Width;
         var chipHeight = ImGui.GetFrameHeight();
         var chipWidth = (width - Spacing) / 2;
@@ -45,7 +49,7 @@ internal sealed partial class StudioView
         if (board)
         {
             if (ActionButton("asDraft", T("Edit this outfit","Outfit bearbeiten"), Fa.Pen, Width))
-                if (_desk.LoadDraft(choices) == null) Navigate(Section.Wardrobe);
+                if (_desk.EditDraft(shown!) == null) Navigate(Section.Wardrobe);
         }
         else
         {
@@ -158,6 +162,10 @@ internal sealed partial class StudioView
         ImGui.Spacing();
         _theme.HeadingText(Short(look.Title, Width*.76f));
         if (look.Reason.Length > 0) Wrap(look.Reason);
+        ShapePicker(ReferenceEquals(look,_desk.Preview) ? _desk.PreviewSettings! : look);
+        Feedback(look);
+        CheckOutfit(ReferenceEquals(look,_desk.Preview) ? _desk.PreviewSettings! : look);
+        if (ReferenceEquals(look,_desk.Preview) && _desk.PreviewSettings is { } current) OutfitDyes(current);
         if (look.Pieces.Any(p => _desk.IsLocked(p.Slot))) Wrap(Explain("locked_slot"), Warn);
         if (look.Pieces.Any(p => Index.ByKey.GetValueOrDefault(p.Key)?.Fit == FitHint.Different))
             Wrap(T("Check the fit. Some pieces target a different body.","Prüfe die Passform. Andere Körper-Tags vorhanden."), Warn);
@@ -263,17 +271,46 @@ internal sealed partial class StudioView
                 Wrap(T("Pick clothing or select a stylist suggestion and press Save. Only you can save or delete outfits here.",
                     "Wähle Kleidung oder einen Vorschlag und drücke Speichern. Nur du kannst hier speichern und löschen."));
             }
+            if (!history && entries.Count>0) FilterCollections();
             for (int i = 0; i < entries.Count; i++)
             {
                 var stored = entries[i];
+                if (!history && !CollectionMatch(stored)) continue;
                 if (history && (i == 0 || entries[i-1].MadeUtc.ToLocalTime().Date != stored.MadeUtc.ToLocalTime().Date))
                     ImGui.TextColored(Accent, stored.MadeUtc.ToLocalTime().ToString("D"));
                 var look = Ensemble.Restore(stored) ?? new(stored.Name, "", []);
-                var valid = look.Pieces.Where(p => Index.ByKey.TryGetValue(p.Key, out var g) &&
-                    g.Fits(p.Slot) && (g.PackageMask & _desk.Locks) == 0).ToArray();
-                if (SavedRow(look with { Pieces = valid }, i, stored.Pieces.Count-valid.Length, stored)) break;
+                var missing=_desk.RepairSlots(look);
+                var valid=look.Pieces.Where(p=>!missing.Contains(p.Slot)).ToArray();
+                if (SavedRow(look.WithPieces(valid), i, stored.Pieces.Count-valid.Length, stored)) break;
+                if (missing.Length>0 && ReferenceEquals(stored,_repair) && RepairRow(look,missing)) break;
             }
         }
+    }
+
+    private bool RepairRow(Ensemble look,int[] slots)
+    {
+        Wrap(T("Choose a slot to find a replacement. This copies the available pieces into a new draft and leaves the original intact.",
+            "Wähle einen Platz für Ersatz. Die verfügbaren Teile werden in einen neuen Entwurf kopiert. Das Original bleibt erhalten."),Muted);
+        if (_desk.HasPreview) Wrap(T("End the current try-on first.","Beende zuerst die laufende Anprobe."),Gold);
+        if (_desk.Draft.Count>0) Wrap(T("This will replace your current draft.","Der aktuelle Entwurf wird ersetzt."),Gold);
+        foreach (var slot in slots)
+        {
+            var locked=_desk.IsLocked(slot);
+            if (ActionButton("repair"+slot,Slots.Label(slot)+(locked?T(" · locked"," · gesperrt"):""),
+                Fa.Search,0,false,!locked && !_desk.HasPreview && !Room.Busy) && _desk.RepairDraft(look,slot)==null)
+            {
+                _repair=null;
+                ResetFilters();
+                _slot=slot;
+                _resetScroll=true;
+                _desk.Notice=T("Choose a replacement and save the draft as a new look.",
+                    "Wähle ein Ersatzteil und speichere den Entwurf als neues Outfit.");
+                Navigate(Section.Wardrobe);
+                return true;
+            }
+        }
+        Divider();
+        return false;
     }
 
     private bool SavedRow(Ensemble look, int i, int skip, SavedOutfit? stored)
@@ -301,6 +338,7 @@ internal sealed partial class StudioView
             if (stored != null)
             {
                 ImGui.SameLine();
+                if (_shelfView==Origin.Saved) CollectionButtons(stored,look);
                 bool confirm = ReferenceEquals(_confirmDelete, stored);
                 if (Button(confirm ? T("Delete?","Löschen?") : "", new(0,ImGui.GetFrameHeight()+4*S),
                     confirm ? Kind.Danger : Kind.Ghost,Fa.Trash,true,"##delete"))
@@ -312,6 +350,8 @@ internal sealed partial class StudioView
                     T("Delete this saved outfit","Gespeichertes Outfit löschen"));
             }
             ImGui.EndGroup();
+            if (stored!=null && skip>0 && ImGui.SmallButton(T("Find replacements","Ersatz suchen")))
+                _repair=ReferenceEquals(_repair,stored)?null:stored;
             if (remove && stored != null)
             {
                 if (_shelfView == Origin.History) _desk.History.Remove(stored);
@@ -319,6 +359,7 @@ internal sealed partial class StudioView
                 _confirmDelete = null;
                 return true;
             }
+            if (_shelfView==Origin.Saved && ReferenceEquals(stored,_editCollection) && stored!=null) EditCollection(stored);
             if (view && _desk.Present([look], _shelfView) == null)
             {
                 Navigate(Section.Stylist);

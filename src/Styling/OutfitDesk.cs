@@ -4,6 +4,11 @@ namespace FormaCloset.Styling;
 
 internal interface IOutfitRoom
 {
+    Connection.FormaBridge? Forma => null;
+    IReadOnlyList<GameDye> Dyes => [];
+    ItemRules Rules(ulong id) => default;
+    string Body => "";
+    string? Mismatch(int slot) => null;
     bool Ready { get; }
     string Problem { get; }
     bool Busy { get; }
@@ -27,7 +32,7 @@ internal interface IOutfitRoom
 internal enum Origin { Local, Assistant, Saved, Previous, History }
 
 /// <summary>One source of truth for the window and both assistants. MCP can never invoke Keep, Undo or file operations.</summary>
-internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
+internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
 {
     internal StylePreferences Preferences { get; } = prefs;
     internal SuggestionHistory History { get; init; } = new();
@@ -39,6 +44,24 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
     internal bool ReadingColors { get; set; }
     internal void PaletteChanged() => ++ColorVersion;
     internal List<Pick> Draft { get; } = [];
+    private Ensemble? _draftBase;
+    internal Ensemble? DraftLook => _draftBase;
+    internal Ensemble? DraftTarget()
+    {
+        if (Draft.Count==0) return Preview;
+        if (Preview is { } p && p.Pieces.Length==Draft.Count && p.Pieces.All(Draft.Contains) &&
+            (_draftBase==null || _draftBase.SameSetup(p) || _draftBase.SameSetup(PreviewSettings!))) return p;
+        return _draftBase;
+    }
+
+    internal bool CanKeepTarget(Ensemble? target) =>
+        target!=null && CanKeep && (ReferenceEquals(target,Preview) || target.SameSetup(PreviewSettings!));
+    internal string? EditDraft(Ensemble outfit)
+    {
+        if (LoadDraft(outfit.Pieces) is { } why) return why;
+        _draftBase = ReferenceEquals(outfit,Preview) ? PreviewSettings : outfit;
+        return null;
+    }
     internal WornItem[] Worn { get; private set; } = [];
     internal Ensemble[] Board { get; private set; } = [];
     internal int BoardId { get; private set; }
@@ -106,6 +129,7 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
     {
         Close();
         Draft.Clear();
+        _draftBase = null;
         ClearBoard();
         Worn = [];
         Locks = 0;
@@ -164,6 +188,7 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
         var sorted = picks.OrderBy(p => p.Slot).ToArray();
         Draft.Clear();
         Draft.AddRange(sorted);
+        _draftBase = sorted.Length == 0 ? null : _draftBase?.WithPieces(sorted);
         Problem(null);
         Changed();
         return null;
@@ -189,6 +214,7 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
     internal void Remove(int slot)
     {
         Draft.RemoveAll(t => t.Slot == slot);
+        _draftBase = Draft.Count == 0 ? null : _draftBase?.WithPieces(Draft);
         Problem(null);
         Changed();
     }
@@ -210,8 +236,8 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
             if (Index.Validate(look.Pieces, Preferences, Locks, origin is Origin.Assistant or Origin.Local) is { } why) return Problem(why);
             if (origin == Origin.Assistant && Draft.Any(p => !look.Pieces.Contains(p))) return Problem("missing_draft_piece");
         }
-        if (looks.Select(l => string.Join(",", l.Pieces.OrderBy(p => p.Slot).Select(p => Index.ByKey[p.Key].Id + "." + p.Slot)))
-            .Distinct().Count() != looks.Length) return Problem("duplicate_outfit");
+        for (var i=1;i<looks.Length;++i)
+            if (looks.Take(i).Any(looks[i].SameSetup)) return Problem("duplicate_outfit");
         if (origin is Origin.Assistant or Origin.Local) History.Record(looks);
         Board = looks;
         Source = origin;
@@ -244,6 +270,7 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
         if (remote && Draft.Any(p => !look.Pieces.Contains(p))) return Problem("missing_draft_piece");
         if (Index.Validate(look.Pieces, Preferences, Locks, remote) is { } bad) return Problem(bad);
         var effective = ReferenceEquals(look,Preview) && !remote ? PreviewSettings! : look;
+        if (CheckSetup(effective) is { } problem) return Problem(problem);
         if (Room.Try(effective, Index, Locks) is { } why) return Problem(why);
         Preview = look;
         _edited = ReferenceEquals(effective,look) ? null : effective;
@@ -273,6 +300,7 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
 
     private string? UpdatePreview(Ensemble next)
     {
+        if (CheckSetup(next) is { } problem) return Problem(problem);
         if (Room.Try(next,Index,Locks) is { } why) return Problem(why);
         _edited = next;
         RemotePreview = false;
@@ -306,17 +334,21 @@ internal sealed class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
         Changed();
     }
 
-    internal void SaveLook(Ensemble look)
+    internal bool SaveLook(Ensemble look, SavedOutfit? replace = null)
     {
-        if (Index.Validate(look.Pieces, Preferences, 0, false) is { } why) { Problem(why); return; }
-        if (Preferences.Saved.Count >= 250) { Problem("saved_full"); return; }
+        if (Index.Validate(look.Pieces, Preferences, 0, false) is { } why) { Problem(why); return false; }
+        if (replace == null && Preferences.Saved.Count >= 250) { Problem("saved_full"); return false; }
+        if (replace != null && !Preferences.Saved.Contains(replace)) { Problem("unavailable"); return false; }
         var copy = PreviewSettings is { } active && ReferenceEquals(look.Pieces, Preview!.Pieces)
-            ? (look with { Options = active.Options, BaseItems = active.BaseItems }).Save() : look.Save();
+            ? (active with { Title = look.Title, Reason = look.Reason, Collection=look.Collection }).Save() : look.Save();
         copy.Name = Words.Plain(copy.Name, 60);
-        if (copy.Name.Length == 0) { Problem("name_required"); return; }
-        Preferences.Saved.Insert(0, copy);
+        if (copy.Name.Length == 0) { Problem("name_required"); return false; }
+        copy.Collection = Words.Plain(copy.Collection,48);
+        if (replace == null) Preferences.Saved.Insert(0, copy);
+        else Preferences.Saved[Preferences.Saved.IndexOf(replace)] = copy;
         Problem(null);
         Notice = Loc.Language == "de" ? $"Gespeichert · {copy.Name}" : $"Saved · {copy.Name}";
         Changed(true);
+        return true;
     }
 }

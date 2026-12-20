@@ -73,6 +73,11 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
     private int _pendingRefused;
     private DateTime _pendingDue;
     private Guid? _previewCollection;
+    internal Connection.FormaBridge? Forma
+    {
+        get => _journal.Forma;
+        set => _journal.Forma=value;
+    }
     private sealed record StudioApproval(string Owner, Guid? Collection, LibPart?[] Parts);
     private readonly List<string> _previewMods = new();
     private readonly List<string> _previewOff = new();
@@ -683,6 +688,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             var options = tried.FirstOrDefault(r => r.Options is not null)?.Options?.ToDictionary(kv => kv.Key, kv => kv.Value.ToList())
              ?? OptionPicker.Starting(mod?.Groups ?? Array.Empty<GroupInfo>(), SavedOptions(group.Key), codes, body);
             var picks     = new List<(byte, ulong)>();
+            var dyes = new Dictionary<byte,Styling.DyePair>();
             var customize = new Dictionary<string, int>();
             var sockets   = new List<Socket>();
             foreach (var r in tried)
@@ -695,7 +701,10 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
                     var item = part.Versions[Math.Clamp(r.Version, 0, part.Versions.Count - 1)];
                     // a ring goes on the finger asked for (the other hand keeps what it wears)
                     foreach (var slotId in r.Key.Socket == Socket.Rings ? WearRules.FingerSlots(part.SlotIds, r.Hand) : part.SlotIds)
+                    {
                         picks.Add((slotId, item.Id));
+                        if (r.Dyes != default) dyes[slotId] = r.Dyes;
+                    }
                 }
 
                 if (part.Customize.Count > 0)
@@ -708,7 +717,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             }
 
             var under = tried.SelectMany(r => r.Under ?? Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            wear.Add(new DressItem(group.Key, name, options, picks, customize, sockets, under.Count > 0 ? under : null));
+            wear.Add(new DressItem(group.Key, name, options, picks, customize, sockets, under.Count > 0 ? under : null, dyes.Count == 0 ? null : dyes));
         }
 
         return (wear, off);
@@ -941,6 +950,14 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             return;
         }
 
+        var shape = requests.FirstOrDefault()?.Shape;
+        if (requests.Any(r=>r.Shape!=shape) || shape!=null && (approval==null || Forma?.CanCommit(shape)!=true))
+        {
+            _steps[step] = StepState.Failed;
+            EndPreview();
+            Fail(Loc.Language=="de"?"Die verknüpfte Form ist nicht mehr verfügbar.":"The linked shape is no longer available.");
+            return;
+        }
         if (approval != null && (!_previewActive || _game.InCombatOrDuty || _game.PlayerKey() != approval.Owner ||
             _ipc.CollectionForObject(PlayerIndex) != approval.Collection || character != null ||
             requests.Where((r,i) => r.Nothing || approval.Parts[i] == null || !ReferenceEquals(_part(r.Key),approval.Parts[i])).Any()))
@@ -1022,6 +1039,8 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             }
         }
 
+        if (shape!=null && problems.Count==0 && Forma?.Commit(shape,entry)!=true)
+            problems.Add(Loc.Language=="de"?"Forma konnte die Form nicht übernehmen.":"Forma could not keep the linked shape.");
         // A studio outfit is one decision. Roll back earlier pieces if a later mod or
         // equipment slot is refused. Keep an incomplete rollback in the undo history.
         if (approval != null && problems.Count != 0)
@@ -1424,6 +1443,12 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
 
     internal bool CheckStudioUndo(JournalEntry entry)
     {
+        if (entry.ShapeAfter!=null && Forma?.Undo(entry,true)!=true)
+        {
+            Fail(Loc.Language=="de" ? "Prüfe die getragene Form und die Freigabe in Forma." :
+                "Check the worn shape and permission in Forma before undoing.");
+            return false;
+        }
         if (_game.WhyNot().Length == 0 && !_game.InCombatOrDuty && !_game.Zoning && entry.Owner == _game.PlayerKey() &&
             _ipc.CollectionForObject(PlayerIndex) == entry.Collection && _ipc.GlamourerAvailable)
             return true;
@@ -1458,7 +1483,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
                 }
             }
 
-            if (_ipc.SetItem(PlayerIndex, slotId, itemId) is Ipc.GlamourerSuccess or Ipc.GlamourerNothingDone && GearSlots.NameOf(slotId) is { } slot)
+            if (_ipc.SetItem(PlayerIndex, slotId, itemId, item.Dyes?.GetValueOrDefault(slotId) ?? default) is Ipc.GlamourerSuccess or Ipc.GlamourerNothingDone && GearSlots.NameOf(slotId) is { } slot)
                 items[slot] = itemId;
             else
                 bad++;

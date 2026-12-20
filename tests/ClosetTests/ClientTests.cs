@@ -84,9 +84,10 @@ internal static class ClientTests
                 var list=await Call(3,"mcpServerStatus/list",new{serverName="forma_closet",threadId,detail="toolsAndAuthOnly"});
                 var server=list["data"]!.AsArray().SingleOrDefault(x=>x!["name"]?.ToString()=="forma_closet");
                 var names=server?["tools"]?.AsObject().Select(x=>x.Key).ToArray() ?? [];
-                Require(names.Length==8 && names.Contains("closet_status") && names.Contains("closet_propose")
-                    && names.Contains("closet_preview") && !names.Contains("closet_keep"),"Expected 8 tools in Codex, saw "+names.Length+" "+list.ToString()[..Math.Min(450,list.ToString().Length)]);
-                Console.WriteLine("PASS Codex app-server discovered all 8 tools from an isolated project");
+                Require(names.Length==16 && names.Contains("closet_status") && names.Contains("closet_propose") &&
+                    names.Contains("closet_view") && names.Contains("closet_configure") && names.Contains("closet_designer") &&
+                    names.Contains("closet_preview") && !names.Contains("closet_keep"),"Expected 16 tools in Codex, saw "+names.Length);
+                Console.WriteLine("PASS Codex app-server discovered all 16 tools from an isolated project");
                 async Task<JsonNode> RunTool(int id,string tool,object arguments)
                 {
                     var reply=await Call(id,"mcpServer/tool/call",new{server="forma_closet",threadId,tool,arguments});
@@ -103,7 +104,16 @@ internal static class ClientTests
                     new{title="Winter",reason="Test the festive knit.",items=new[]{new{id=item,slot="body"}}}}});
                 Require(proposal["state"]!.ToString()=="choices_shown" && desk.Selection?.Title=="Winter" &&
                     host.Keeps+host.Previews+host.Saves==0,"Codex end-to-end proposal");
-                Console.WriteLine("PASS real Codex calls for status, wardrobe search and proposal using the simulated character");
+                var board=proposal["board"]!.GetValue<int>();
+                revision=proposal["revision"]!.GetValue<long>();
+                host.Groups=[new(){Group="Lace",Choices=["White","Black"],On=["White"]}];
+                var groups=await RunTool(7,"closet_options",new{session,revision,id=item,board,choice=1});
+                Require(groups["groupCount"]!.GetValue<int>()==1,"Codex reads eligible settings");
+                var configured=await RunTool(8,"closet_configure",new{session,revision,board,choice=1,
+                    changes=new[]{new{slot="body",options=new[]{new{group=1,values=new[]{2}}}}}});
+                Require(configured["state"]!.ToString()=="choice_updated" && desk.Selection!.Options.Values.Single()["Lace"].Single()=="Black"
+                    && host.Keeps+host.Previews+host.Saves==0,"Codex changes the requested option on a proposal");
+                Console.WriteLine("PASS real Codex calls for status, search, proposal, options and configuration using the simulated character");
             }
             finally
             {

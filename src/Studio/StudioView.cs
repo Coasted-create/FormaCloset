@@ -8,7 +8,7 @@ using static FormaCloset.Studio.Theme;
 
 namespace FormaCloset.Studio;
 
-internal enum Section { Wardrobe, Outfits, Stylist, Settings }
+internal enum Section { Wardrobe, Outfits, Stylist, Studio, Settings }
 internal readonly record struct TileImage(ImTextureID Texture, int Width, int Height);
 
 /// <summary>Rendered by Dalamud and the native ImGui smoke test with the same draw code.</summary>
@@ -126,7 +126,7 @@ internal sealed partial class StudioView
             Navigate(Section.Settings);
             _setup.ShowConnection();
         }
-        var tabs = (available - Spacing * 3) / 4;
+        var tabs = (available - Spacing * 4) / 5;
         void Tab(Section section, Fa icon, string title)
         {
             if (section != Section.Wardrobe) ImGui.SameLine();
@@ -136,12 +136,13 @@ internal sealed partial class StudioView
         Tab(Section.Wardrobe, Fa.Tshirt, T("Wardrobe","Garderobe"));
         Tab(Section.Outfits, Fa.Bookmark, T("Outfits","Outfits"));
         Tab(Section.Stylist, Fa.WandMagicSparkles, "Stylist" + (_desk.OutputIsNew ? "  •" : ""));
+        Tab(Section.Studio, Fa.Images, "Studio");
         Tab(Section.Settings, Fa.Cog, T("Settings","Einstellungen"));
         Divider();
 
         float mainHeight = Math.Max(120*s, Height - rowHeight - LineH - 34*s);
         float rail = Math.Clamp(available * .313f, 226*s, 332*s);
-        bool showRail = _section != Section.Settings;
+        bool showRail = _section is not (Section.Settings or Section.Studio);
         bool content = ImGui.BeginChild("##work" + _section, new Vector2(showRail ? available - rail - Spacing : available, mainHeight), false);
         try
         {
@@ -150,6 +151,7 @@ internal sealed partial class StudioView
                 if (_section == Section.Wardrobe) Wardrobe();
                 else if (_section == Section.Stylist) Stylist();
                 else if (_section == Section.Outfits) Outfits();
+                else if (_section == Section.Studio) OutfitStudio();
                 else Settings();
             }
         }
@@ -169,13 +171,9 @@ internal sealed partial class StudioView
 
     private Ensemble? Active()
     {
-        if (_section == Section.Stylist && _desk.Selection != null) return _desk.Selection;
-        if (_desk.Draft.Count > 0)
-        {
-            if (_desk.Preview is { } preview && preview.Pieces.SequenceEqual(_desk.Draft)) return preview;
-            return new(T("My outfit","Mein Outfit"), "", _desk.Draft.ToArray());
-        }
-        return _desk.Preview;
+        if (_section is Section.Stylist or Section.Studio && _desk.Selection != null) return _desk.Selection;
+        if (_desk.DraftTarget() is { } current) return current;
+        return _desk.Draft.Count==0 ? null : new(T("My outfit","Mein Outfit"), "", _desk.Draft.ToArray());
     }
 
     private void Footer(float h)
@@ -208,14 +206,13 @@ internal sealed partial class StudioView
         if (Button("", new(38*S, h), Kind.Ghost, Fa.History, Room.CanUndo && !Room.Busy && !trying, "##undo")) Room.Undo();
         Hint(T("Undo the last change in Forma Closet.","Letzte Änderung in Forma Closet rückgängig machen."));
         ImGui.SameLine();
-        bool different = _desk.Preview != null && target != null &&
-            !target.Pieces.OrderBy(p=>p.Slot).SequenceEqual(_desk.Preview.Pieces.OrderBy(p=>p.Slot));
+        bool different = _desk.CanKeep && !_desk.CanKeepTarget(target);
         float last = Math.Max(b, 132*S);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + Width - last);
         if (Button(T("Keep","Behalten"), new(last, h),
             trying && !different ? Kind.Primary : Kind.Secondary, Fa.Check, _desk.CanKeep && !different, "##keep"))
         {
-            _confirmKeep = _desk.Preview;
+            _confirmKeep = _desk.PreviewSettings;
             ImGui.OpenPopup("##keepOutfit");
         }
         Hint(T("Review which pieces to keep in Penumbra and Glamourer.",
@@ -234,7 +231,7 @@ internal sealed partial class StudioView
         if (!ImGui.BeginPopup("##keepOutfit")) return;
         try
         {
-            if (_confirmKeep == null || !ReferenceEquals(_confirmKeep,_desk.Preview) || !_desk.CanKeep)
+            if (_confirmKeep == null || !ReferenceEquals(_confirmKeep,_desk.PreviewSettings) || !_desk.CanKeepTarget(Active()))
             {
                 ImGui.CloseCurrentPopup();
                 return;
@@ -245,15 +242,27 @@ internal sealed partial class StudioView
             ImGui.TextUnformatted(T("This will update your active Penumbra collection and Glamourer equipment.",
                 "Ändert deine aktive Penumbra-Sammlung und die Ausrüstung in Glamourer."));
             ImGui.PopTextWrapPos();
+            if (_desk.PreviewSettings?.Shape is { } shape)
+            {
+                ImGui.TextColored(Gold,Short("Forma · "+shape.Name+"  v"+shape.Revision,360*S));
+                ImGui.PushTextWrapPos(380*S);
+                ImGui.TextUnformatted(T("Also remember this shape in Forma. If the editor is open, wear starts when you close it.",
+                    "Diese Form auch in Forma übernehmen. Bei offenem Editor wird sie nach dem Schließen getragen."));
+                ImGui.PopTextWrapPos();
+            }
             if (_desk.PreviewSettings is { Options.Count: > 0 } edited)
                 ImGui.TextColored(Gold, T("Includes changed mod groups","Geänderte Mod-Gruppen") +
                     $" · {edited.Options.Values.Sum(g => g.Count)}");
+            if (_desk.PreviewSettings is { Dyes.Count: > 0 } dyed)
+                ImGui.TextColored(Gold,T("Dyed pieces","Gefärbte Teile") + " · " + dyed.Dyes.Count);
             foreach (var pick in _confirmKeep.Pieces)
             {
                 string piece = Index.ByKey[pick.Key].Name;
                 if (_desk.PreviewSettings?.BaseItems.TryGetValue(pick.Slot,out var itemId) == true &&
                     Room.BaseItems(pick.Key).Items.FirstOrDefault(v => v.Id == itemId) is { } choice)
                     piece = choice.Name + "  ·  " + piece;
+                if (_desk.PreviewSettings?.Dyes.TryGetValue(pick.Slot,out var pair) == true)
+                    piece += " · " + DyeLabel(pair.First) + (pair.Second == 0 ? "" : " / " + DyeLabel(pair.Second));
                 ImGui.TextColored(Muted,Short($"{Slots.Label(pick.Slot)}  ·  {piece}",360*S));
                 Hint(piece);
             }
@@ -271,8 +280,10 @@ internal sealed partial class StudioView
 
     private void BeginSave(Ensemble target)
     {
-        _saveCandidate = target;
+        _saveCandidate = ReferenceEquals(target,_desk.Preview) ? _desk.PreviewSettings : target;
         _saveName = target.Title;
+        _saveCollection = target.Collection;
+        _replaceLook = null;
         _saveOpen = true;
     }
 
@@ -285,11 +296,14 @@ internal sealed partial class StudioView
             _theme.HeadingText(T("Save outfit","Outfit speichern"));
             ImGui.SetNextItemWidth(310*S);
             ImGui.InputText("##newTitle", ref _saveName, 60);
-            if (ActionButton("saveNow", T("Save outfit","Speichern"), Fa.Save, 0, true, !string.IsNullOrWhiteSpace(_saveName)) && _saveCandidate != null)
+            SaveCollectionFields();
+            if (_replaceLook == null && ActionButton("saveNow", T("Save outfit","Speichern"), Fa.Save, 0, true, !string.IsNullOrWhiteSpace(_saveName)) && _saveCandidate != null)
             {
-                _desk.SaveLook(_saveCandidate with { Title = _saveName });
-                _saveCandidate = null;
-                ImGui.CloseCurrentPopup();
+                if (_desk.SaveLook(_saveCandidate with { Title = _saveName, Collection = _saveCollection }))
+                {
+                    _saveCandidate = null;
+                    ImGui.CloseCurrentPopup();
+                }
             }
             ImGui.SameLine();
             if (ActionButton("abortSave", T("Cancel","Abbrechen"), Fa.Times)) ImGui.CloseCurrentPopup();
@@ -299,6 +313,16 @@ internal sealed partial class StudioView
 
     private static string Explain(string code) => code switch
     {
+        "forma_unavailable" or "shapes_disabled" => T("Enable wardrobe access in Forma or unlink the shape.","Aktiviere die Freigabe in Forma oder löse die Verknüpfung."),
+        "stale_shape" => T("Select the saved shape again. The revision changed.","Wähle die gespeicherte Form erneut. Die Version hat sich geändert."),
+        "editor_busy" or "occupied" => T("Finish the edit or check locks in Forma.","Beende die Bearbeitung oder prüfe Sperren in Forma."),
+        "invalid_rig" => T("Check skeleton warnings in Forma before trying this look.","Prüfe vor der Anprobe die Skelettwarnungen in Forma."),
+        "incompatible_shape" => T("Convert this preset for your skeleton in Forma.","Konvertiere diese Vorlage für dein Skelett in Forma."),
+        "lease_lost" or "profile_unavailable" => T("The linked preview ended. Check Forma and Customize+.","Die Vorschau wurde beendet. Prüfe Forma und Customize+."),
+        "invalid_base" => T("That base item is unavailable. Choose a different version.","Der Basisgegenstand fehlt. Wähle eine andere Version."),
+        "invalid_option" => T("One of the mod options has changed. Check the available choices.","Eine Mod-Option hat sich geändert. Prüfe die Auswahl."),
+        "invalid_dye" => T("Check the dye channels for this version. Reset its dyes before switching.","Prüfe die Farbkanäle dieser Version. Setze vor dem Wechsel ihre Farben zurück."),
+        "base_conflict" => T("A base item covers another selected slot. Change the version or the outfit.","Ein Basisgegenstand verdeckt einen anderen Platz. Wechsle Version oder Outfit."),
         "slot_conflict" => T("Slot in use. Right-click the piece to replace it.","Platz belegt. Rechtsklick zum Ersetzen."),
         "duplicate_garment" => T("That garment is already in the outfit.","Dieses Teil ist bereits im Outfit."),
         "locked_slot" => T("This mod also uses a locked slot. Unlock it first.","Diese Mod nutzt einen gesperrten Platz."),

@@ -22,6 +22,7 @@ internal sealed partial class StudioView
                 Wrap(T("Ask Codex or Claude in your own chat. Review their choices here.",
                     "Frage Codex oder Claude im eigenen Chat. Prüfe die Vorschläge hier."));
                 _setup.Draw(_link);
+                if (_link.Forma.Available) FormaSetupButton();
             }
         }
         finally { ImGui.EndChild(); }
@@ -47,12 +48,28 @@ internal sealed partial class StudioView
             { Prefs.OtherFits = fits; if (_desk.RemotePreview) _desk.Revert(true); _desk.Changed(true); }
             Hint(T("Fit tags are estimates. Check for clipping in-game.","Tags sind Hinweise. Prüfe die Passform im Spiel."));
             Divider();
+            _theme.HeadingText(T("Style memory","Stilgedächtnis"));
+            var learn = Prefs.LearnStyle;
+            if (ImGui.Checkbox(T("Learn from ratings and Keeps","Bewertungen und Behalten nutzen"),ref learn))
+            { Prefs.LearnStyle = learn; _desk.Changed(true); }
+            Wrap(T("Stored locally. Eligible pieces get a preference hint while connected. Trying on is never a vote.",
+                "Lokal gespeichert. Bei Verbindung haben passende Teile einen Stilhinweis. Anprobieren zählt nicht."), Faint);
+            if (Prefs.Preferences.Count > 0 && ImGui.SmallButton(T("Clear style memory","Stilgedächtnis löschen") + $" · {Prefs.Preferences.Count}"))
+                ImGui.OpenPopup("##clearStyle");
+            if (ImGui.BeginPopup("##clearStyle"))
+            {
+                if (ImGui.Button(T("Forget ratings and wear counts","Bewertungen und Häufigkeiten vergessen")))
+                { Prefs.Preferences.Clear(); _desk.Changed(true); ImGui.CloseCurrentPopup(); }
+                ImGui.EndPopup();
+            }
+            Divider();
             _theme.HeadingText(T("Wardrobe tools","Werkzeuge"));
             Wrap(T("Open the full closet for dyes, detailed mod options, fitting, sorting and the character overlay.",
                 "Vollansicht für Farben, Mod-Optionen, Passform, Sortierung und Charakter-Overlay."));
             if (ActionButton("more",T("More tools","Mehr Werkzeuge"),Fa.Toolbox,Width,false,!_desk.HasPreview && !Room.Busy)) _openTools();
             Hint(T("Ends the assistant session. Revert your preview before switching.","Beendet die Verbindung. Beende vorher die Vorschau."));
             if (ActionButton("rescan",T("Rescan clothing","Neu einlesen"),Fa.Sync,Width,false,!_desk.HasPreview && !Room.Busy)) Room.Rescan();
+            WardrobeReport();
             if (Prefs.StartedWithShelves) Wrap(T("Started with your Mod Closet 2 shelves. Both plugins save separately.",
                 "Regale aus Mod Closet 2 übernommen. Beide Plugins speichern getrennt."), Faint);
             Divider();
@@ -154,6 +171,30 @@ internal sealed partial class StudioView
                     "Teilt geschätzte Vorschaufarben und auf Anfrage erzeugte Kleidungsfotos. Keine Screenshots oder Titelbilder."));
                 ImGui.Checkbox(T("Allow temporary try-ons","Anprobieren erlauben"),ref preview);
                 link.Permissions(photos,preview);
+                var access=link.Forma;
+                bool shapes=link.AllowShapes, views=link.AllowViews, design=link.AllowDesign;
+                if (access.Available || shapes || views || design)
+                {
+                    Divider();
+                    Label(T("Pair with Forma","Mit Forma verbinden"),Accent);
+                    ImGui.Checkbox(T("Share saved shapes","Gespeicherte Formen teilen"),ref shapes);
+                    Hint(T("Shares preset names and revisions and lets the stylist check fit and suggest a shape. Only Keep records wear.",
+                        "Teilt Namen und Versionen der Vorlagen für Vorschläge und Passformprüfung. Erst Behalten merkt sich die Form."));
+                    ImGui.Checkbox(T("Share character views","Charakteransichten teilen"),ref views);
+                    Hint(T("Forma controls face, body and camera access. A crop can include nearby players or UI. Requested images go to your chat provider.",
+                        "Forma steuert Gesicht, Körper und Kamera. Ausschnitte können andere Spieler oder die Oberfläche zeigen. Angefragte Bilder gehen an deinen Chat-Anbieter."));
+                    ImGui.Checkbox(T("Allow character design","Charakterbearbeitung erlauben"),ref design);
+                    link.ShareForma(shapes,views,design);
+                    if (shapes && !access.Shapes || views && !access.Views && !access.Face || design && !access.Edits)
+                        Wrap(T("Also enable matching access in Forma. Views and edits require its live editor.",
+                            "Aktiviere auch die passenden Freigaben in Forma. Ansichten und Änderungen erfordern den Live-Editor."),Gold);
+                    if (views && access.Views && !access.Angles)
+                        Wrap(T("Current view only. Enable camera angles in Forma for other views.",
+                            "Nur die aktuelle Ansicht. Weitere Kamerawinkel kannst du in Forma aktivieren."),Faint);
+                    if (views && access.Face && !access.Views)
+                        Wrap(T("Face only. Enable body views in Forma to inspect clothing.",
+                            "Nur Gesicht. Aktiviere Körperansichten in Forma zur Prüfung der Kleidung."),Faint);
+                }
                 Label(link.Connected ? $"{link.LastTool}  ·  {link.Calls}" : T("Waiting for your chat","Warte auf deinen Chat"),link.Connected ? Good : Gold);
             }
             if (link.Error != null) Wrap(link.Error == "expired" ? T("Disconnected after 30 idle minutes.","Nach 30 Minuten getrennt.") :

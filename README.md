@@ -1,4 +1,4 @@
-# Forma Closet
+# Forma Closet 2.0
 
 An independent Dalamud development plugin based on Mod Closet 2 v0.8.1.0, with Forma's dark interface, a clothing picker and an optional stylist for Codex and Claude. English and German are available in Settings. Forma Closet has its own command, configuration, working directory and Penumbra temporary-settings key. You can keep Forma and Mod Closet 2 installed.
 
@@ -11,6 +11,27 @@ https://raw.githubusercontent.com/Coasted-create/FormaPlugins/main/repo.json
 ```
 
 Open `/xlplugins`, search for **Forma Closet**, install it and run `/formacloset`. Right-click the installed plugin and select **Always auto-update** for automatic updates. Disable any development copy first. If you already added the [Forma](https://github.com/Coasted-create/Forma) feed, you can skip adding it again. The two plugins work independently.
+
+## What you can do in 2.0
+
+| Task | How to do it |
+| --- | --- |
+| Fix a missing garment | Try the outfit, right-click the piece and open **Mod options**. Choose the correct **Base item** and enable the required toggles. A game item can have several versions with different mod coverage. |
+| Check fit | Expand **Check fit and conflicts** on a proposal. Review hidden slots, competing packages, body choices and potential overlaps. Wait for the redraw and look in game. A warning is an estimate. |
+| Design colors | Expand **Dye designer** during a try-on. Choose one of six palettes and **Try palette**. Open a piece to change its individual dye channels. Mod materials may override game colors. |
+| Compare outfits | In **Outfits**, select up to three saved looks with the images button and click **Compare**. In **Studio**, zoom, filter by slot or enlarge one choice. You can compare the same clothes with different toggles, dyes or shapes. |
+| Organize looks | Search and filter collections. Use the pencil to edit notes, name and collection. **Edit this outfit** brings the pieces and their settings into the draft. Save a new copy or explicitly confirm a replacement. |
+| Repair a saved look | **Find replacements** appears when a piece is unavailable or locked. Choose an unlocked slot. A new draft retains the available pieces. Pick the missing garment and save a new look. |
+| Personalize suggestions | **Like** and **Less like this** affect future suggestions. A successful Keep counts toward wear frequency. Trying a look has no effect on preference. Pause or clear memory in Settings. |
+| Review the wardrobe | **Settings → Wardrobe check** lists possible duplicates and problems such as missing base items. It does not delete or merge mods. |
+
+## Combine clothing and a Forma preset
+
+Install [Forma 2.9](https://github.com/Coasted-create/Forma) with Customize+ if you want to pair a look with a character shape. Open `/forma closet`, allow wardrobe access and save a whole-character preset. Pick its exact revision in **Stylist** or **Studio**, then use **Try on**. **Save** records that link together with your clothing choices, explicit toggles, base versions, accessories and dyes. Under **Check fit and conflicts**, Closet checks the shape revision and, when available, the current skeleton and body model tags. If the preset changes or becomes unavailable, choose it again or switch to **Clothing only**.
+
+**Revert** restores the previous preview. **Keep** confirms both the equipment and the shape worn by Forma. An open Forma editor returns to the current draft and wears the saved shape after the editor closes. Undo checks the original player and collection and the expected Forma preset revision. Keep both plugins loaded until the change finishes.
+
+**Studio → Compare try-ons** uses the body views enabled in Forma’s live editor. Press **Pin try-on** after each redraw. Keep up to three views of the equipped character in memory. An enabled Closet chat is optional for manual pins. The gallery clears on close or when the Forma view session changes. It never writes these pictures to your saved outfits. Frame away from other players and private text.
 
 ## Manual installation and first steps
 
@@ -34,14 +55,16 @@ The **Color** filter uses local estimates from the wardrobe's own JPEG thumbnail
 
 ## Ask Codex or Claude
 
+**Upgrading from 1.x** — Run setup once for the 2.0 client. The old project still has the old tool definitions. Use the new Closet project for one conversation about both character design and clothing.
+
 1. Open `/formacloset setup`. Choose **Codex**, **Claude Code** or **Claude Desktop**. PowerShell 7 runs the local bridge. Forma Closet looks for an installed or bundled copy.
 2. Use **Open Codex** or **Open Claude Code**. Review the project and allow its `forma_closet` MCP server when prompted. If opening the app fails, choose **Prepare project only**, copy the folder path, then open that project in your client. Start a chat there. A chat opened elsewhere may have a different set of tools.
 3. For **Claude Desktop**, confirm **Add server** in Forma Closet and fully quit and reopen Claude Desktop. The wizard preserves the other entries, backs up an existing configuration before updating it and leaves an unrelated existing `forma_closet` entry alone. **Prepare project only** generates an example configuration for manual setup.
-4. Click **Enable stylist** and leave Forma Closet open. The first call should be `closet_status`. You can separately permit **Share garment photos** and **Allow temporary try-ons** for this session. Both start off.
+4. Click **Enable stylist** and leave Forma Closet open. The first call should be `closet_status`. You can separately permit **Share garment photos** and **Allow temporary try-ons** for this session. Both start off. With Forma installed, additional switches let you share saved shapes, request character views or allow temporary character edits. Enable matching permissions inside Forma.
 5. Ask in your chosen chat. For example, “Use Forma Closet to pick three elegant evening looks from my wardrobe. Keep my boots, use my favorites and explain each choice. Show them in the plugin.” Lock the boots in Forma Closet to enforce the request. To see the second choice on your character, click **Try on** or allow previews and ask “Try on B.”
 6. Click **Disconnect**, use `/formacloset off` or close the main window to stop access. Inactivity for 30 minutes also ends it. Assistant previews end on disconnect.
 
-**What you share** — While enabled, local software on your Windows account can request eligible wardrobe details, current eligible clothing, favorites, style preferences and compatible Forma Closet saves. Tool results go to the chat client and can reach its provider. The optional photos are generated garment thumbnails. The bridge has no tools for game screenshots, character edits, permanent equip, saving or deleting outfits, running commands or arbitrary file access. Only enable access when you want to use it. [Read the full connection guide](docs/STYLIST.md).
+**What you share** — While enabled, local software on your Windows account can request eligible wardrobe details, current eligible clothing, favorites, style preferences and compatible Forma Closet saves. Tool results go to the chat client and can reach its provider. Garment photos are generated thumbnails. With separate Forma permissions, a client can request cropped game images, inspect saved shapes or request temporary layer edits. A crop can include the scene, other players or UI. The assistant has no tool for Keep, saving or deleting outfits, commands or general file access. Only enable access when you want to use it. [Read the full connection guide](docs/STYLIST.md).
 
 ## Existing library
 
@@ -55,6 +78,7 @@ The main wardrobe limits selection to detected equipment and accessories. Mixed 
 | --- | --- |
 | `/formacloset` | Toggle the wardrobe |
 | `/formacloset stylist` | Open the outfit comparison |
+| `/formacloset studio` | Open the comparison studio |
 | `/formacloset outfits` | Review saved outfits |
 | `/formacloset setup` | Choose a chat and manage access |
 | `/formacloset off` | Stop assistant access |
@@ -63,4 +87,4 @@ The main wardrobe limits selection to detected equipment and accessories. Mixed 
 
 ## Development
 
-Windows x64, .NET 10, Dalamud API 15. Build from the source directory in PowerShell 7 with `.\Build.ps1`. The project reads Dalamud libraries from `DALAMUD_HOME` or the usual XIVLauncher developer folder. Optional switches are `-Mcp` for isolated pipe and protocol tests, `-Clients` for local client discovery and `-Render` for native UI renders. Tests and private previews stay outside the release archive. See LICENSE and NOTICE for attribution. This development build requires an in-game check before you rely on it for permanent changes.
+Windows x64, .NET 10, Dalamud API 15. Build from the source directory in PowerShell 7 with `.\Build.ps1`. The project reads Dalamud libraries from `DALAMUD_HOME` or the usual XIVLauncher developer folder. Optional switches are `-Mcp` for isolated pipe and protocol tests, `-Clients` for local client discovery, `-Render` for native UI renders and `-Sqpack` to test dyes and equipment against a local game archive. Tests and private previews stay outside the release archive. See LICENSE and NOTICE for attribution. This development build requires an in-game check before you rely on it for permanent changes.

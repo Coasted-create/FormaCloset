@@ -58,6 +58,69 @@ internal static class LogicTests
         desk.Exclude(g[1]);
         desk.Preferences.Avoid="";
         var combo = Fixture.Choices(g);
+        var libraryReview=ClothingIndex.Build([
+            new(Part("torn",Socket.Body,Pieces.Top,"shirt",broken:true),g[0].Key,Pieces.Top,"Tops"),
+            new(Part("gone",Socket.Body,Pieces.Top,"shirt",valid:false),g[0].Key,Pieces.Top,"Tops")],"",1);
+        Require(libraryReview.Problems.Select(p=>p.Reason).Order().SequenceEqual(["missing_base","unreadable"]) &&
+            libraryReview.All.Length==0,"Detect unreadable and missing-base clothing separately");
+        var copied=Fixture.Item(260,1,"Holiday Sweater (Copy)",Pieces.Top,"sweater");
+        Require(new ClothingIndex([g[0],copied,g[1]]).Duplicates.Single().Length==2 &&
+            WardrobeReview.Suggest("Midnight lace gown","",[]).Contains("evening"),"Classify styles and keep possible duplicates");
+        var memory=Fixture.Create(out var memoryHost,g);
+        memory.Remember(combo[0],-1);
+        Require(StyleMemory.Affinity(g[0],memory.Preferences)<0 && !memory.Preferences.Excluded.Contains(g[0].StorageKey),
+            "Learning never excludes or locks");
+        memory.Remember(combo[0],1);
+        memory.Remember(combo[0],0,true);
+        Require(StyleMemory.Affinity(g[0],memory.Preferences)==10 && memoryHost.Previews==0,"Explicit ratings plus successful Keeps");
+        memory.Preferences.LearnStyle=false;
+        Require(StyleMemory.Affinity(g[0],memory.Preferences)==0 && StyleMemory.Similar(g,memory.Preferences).Count==0,
+            "Pause clears signals from ranking");
+        memoryHost.Body="YAB";
+        memoryHost.Groups=[new(){Group="Body",Choices=["Rue","YAB"],On=["Rue"]}];
+        Require(memory.Inspect(combo[0]).Any(r=>r.Code=="body_option"),"Warn on incompatible active options");
+        var annotated = combo[0].WithOption(g[0].Key.Mod,"Body",["YAB"]) with
+            {Collection="Evening", Dyes=new(){[1]=new(7,15)},BaseItems=new(){[1]=9283}};
+        var paired=annotated with {Shape=new(Guid.NewGuid(),1,"Evening")};
+        int probes=0;
+        memoryHost.Forma=new FormaBridge(line=>
+        {
+            probes++;
+            return line.Contains("inspect",StringComparison.Ordinal)
+                ? JsonSerializer.Serialize(new{ok=false,error="stale_shape"})
+                : JsonSerializer.Serialize(new{ok=true,editor=true,shapes=true,protocol=1,models=new[]{"Rue","Unrecognized"}});
+        });
+        Require(!memory.Inspect(paired,false).Any(r=>r.Code is "model_tag" or "stale_shape") && probes==0,
+            "No paired fit details without assistant permission");
+        var problems=memory.Inspect(paired);
+        Require(problems.Any(r=>r.Code=="model_tag") && problems.Any(r=>r.Code=="stale_shape") &&
+            memoryHost.Forma.Models.SequenceEqual(["Rue"]) && probes==2 && !memoryHost.Trying,
+            "Warn before preview on conflicting body tags and changed preset without enabling it");
+        memoryHost.Body="";
+        Require(!memory.Inspect(combo[0]).Any(r=>r.Code=="body_option"),"Single model tag can guide fit when body is unknown");
+        memoryHost.Forma=null;
+        Require(memory.Inspect(paired).Any(r=>r.Code=="shapes_disabled"),"Warn when a linked shape is offline");
+        Require(memory.Present([combo[0],annotated,paired],Origin.Saved)==null &&
+            annotated.SameSetup(Ensemble.Restore(annotated.Save())!) && !paired.SameSetup(annotated),
+            "Compare versions of one outfit including shape changes");
+        Require(memory.Try(combo[0])==null && memory.CanKeepTarget(combo[0]) && !memory.CanKeepTarget(annotated),
+            "Changing settings requires a fresh try-on before Keep");
+        Require(memory.EditDraft(annotated)==null && memory.DraftLook!.Options.Count==1 &&
+            memory.DraftLook.Dyes.Count==1 && memory.DraftLook.Collection=="Evening","Edit keeps settings");
+        Require(memory.DraftTarget()!.SameSetup(annotated),"A different draft with identical pieces wins over the previous preview");
+        memory.Revert();
+        var repair=Fixture.Create(out var repairHost,g);
+        repair.Replace(new(g.Skip(1).ToArray()));
+        Require(repair.RepairSlots(annotated).SequenceEqual([1]) && repair.RepairDraft(annotated,1)==null &&
+            repair.Add(g[4],1)==null && repair.DraftLook!.Pieces.Length==annotated.Pieces.Length &&
+            repair.DraftLook.BaseItems.Count==0 && repair.DraftLook.Options.Count==0 && repair.DraftLook.Dyes.Count==0 &&
+            annotated.Options.Count==1 && annotated.Pieces.Contains(Fixture.Pick(g[0])) && repairHost.Saves+repairHost.Previews==0,
+            "Repair a missing garment in a separate draft without carrying its toggles to the replacement");
+        memory.Remove(1);
+        Require(memory.DraftLook!.Dyes.Count+memory.DraftLook.BaseItems.Count+memory.DraftLook.Options.Count==0,
+            "Edits prune settings from removed pieces");
+        Require(memory.SaveLook(annotated) && memory.SaveLook(combo[1],memory.Preferences.Saved[0]) &&
+            memory.Preferences.Saved.Single().Name==combo[1].Title,"Explicit replacement updates one saved look");
         var editor=Fixture.Create(out var editorHost,g);
         ItemChoice[] versions=[new(10398,"Spotted Spencer",131306),new(900,"Another set",65771),
             new(9283,"Best Man's Jacket",65770),new(9290,"Alias",65770)];
@@ -67,6 +130,9 @@ internal static class LogicTests
             targeted.VersionOf(9290)==0 && targeted.VersionOf(10398)==2,"IMC match, stable indexes and exact variants");
         Require(PartBuilder.Versions(versions,Socket.Legs,targeted.Mod.Facts)[0].Id==10398,"Scope IMC targets to slot");
         editorHost.Versions=versions;
+        editorHost.Groups=[new OptionChip { Group="Trim", Multi=true, Choices=["Bow","Metal"] }];
+        Require(editor.CheckSetup(combo[0].WithOption(g[0].Key.Mod,"Missing",["Bow"]))=="invalid_option" &&
+            editor.CheckSetup(combo[0].WithOption(g[0].Key.Mod,"Trim",["Not a choice"]))=="invalid_option","Reject stale toggle names");
         Require(editor.Present(combo,Origin.Assistant)==null && editor.Try(combo[0],true)==null,"Option preview");
         Require(editor.ChangeBaseItem(g[0].Key,42)=="unavailable" && editor.ChangeBaseItem(g[0].Key,9283)==null,
             "Validate base item choices");
@@ -79,6 +145,26 @@ internal static class LogicTests
         Require(savedSettings.Rename(g[0].Key.Mod,"Moved") && savedSettings.Saved[0].Options.ContainsKey("Moved"),"Options follow mod rename");
         Require(editor.ChangeOption(g[0].Key,"Trim",null)==null && editor.PreviewSettings!.Options.Count==0,"Reset single group");
         Require(editor.Revert()==null && editorHost.Keeps==0 && editor.ChangeOption(g[0].Key,"Trim",[])!=null,"No write after revert");
+        var dyeDesk=Fixture.Create(out var dyeRoom,g);
+        dyeRoom.Versions=versions;
+        dyeRoom.Restrictions[10398]=new(2,0);
+        dyeRoom.Restrictions[9283]=new(1,0);
+        dyeRoom.Restrictions[900]=new(1,Slots.Bit(3));
+        dyeRoom.Dyes=[new(7,"Pearl",0xF9EEE1,false), new(15,"Orchid",0xA49AC7,false),new(30,"Slate",0x504463,false)];
+        var dyePlan=DyeDesigner.Match(dyeRoom.Dyes,DyeDesigner.Themes.Single(t=>t.Id=="lilac"))!;
+        var palette=dyePlan.For(dyeDesk,combo[0]);
+        Require(palette[1]==new DyePair(15,7) && palette[4]==new DyePair(30,15),"Nearest stains per item and channel");
+        Require(dyeDesk.Present(combo,Origin.Assistant)==null && dyeDesk.Try(combo[0],true)==null &&
+            dyeDesk.ApplyPalette(palette)==null && !dyeDesk.RemotePreview,"A manual dye change takes control");
+        Require(dyeDesk.ChangeBaseItem(g[0].Key,9283)=="invalid_dye" && dyeDesk.ChangeBaseItem(g[0].Key,900)=="base_conflict" &&
+            dyeDesk.ApplyPalette(new Dictionary<int,DyePair>{{1,new(211,0)}})=="invalid_dye" && dyeRoom.Previews==2,
+            "Reject missing dye channel, blocked legs and fabricated stain atomically");
+        dyeDesk.SaveLook(combo[0]);
+        Require(Ensemble.Restore(dyeDesk.Preferences.Saved[0])!.Dyes[1]==new DyePair(15,7) && dyeDesk.Revert()==null &&
+            dyeRoom.Keeps==0,"Dye pair retained only in saved outfit");
+        dyeDesk.ToggleLock(6);
+        dyeRoom.Restrictions[900]=new(0,Slots.Bit(6));
+        Require(dyeDesk.CheckSetup(combo[0] with { BaseItems = new() { [1]=900 } })=="locked_slot","Base cannot hide a locked neck slot");
         var toggles=new GroupInfo[]{new(){Name="Trim",Type="Imc",Default=3,Options=[new(){Name="Bow"},new(){Name="Metal"}]},
             new(){Name="Style",Type="Single",Options=[new(){Name="A"},new(){Name="B"}]}};
         var outfitParts=new List<LibPart>{Part("set",Socket.Body,Pieces.Top,"top",groups:toggles),

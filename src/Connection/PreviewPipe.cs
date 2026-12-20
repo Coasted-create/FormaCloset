@@ -38,12 +38,14 @@ internal sealed class PreviewPipe : IDisposable
         catch (Exception) { _failed = true; }
     }
 
-    internal void Pump(Func<string, Task<string>> handler)
+    internal void Pump(Func<string, Task<string>> handler) => Pump((line,_) => handler(line));
+
+    internal void Pump(Func<string, Task, Task<string>> handler)
     {
         var next = Interlocked.Exchange(ref _pending, null);
         if (next == null || Volatile.Read(ref _disposed) != 0 || next.Disconnected.IsCompleted ||
             Environment.TickCount64 >= next.Deadline) return;
-        try { _ = Complete(next, handler(next.Line)); }
+        try { _ = Complete(next, handler(next.Line,next.Disconnected)); }
         catch (Exception) { next.Reply.TrySetResult(Error("handler_failed")); }
     }
 
@@ -102,7 +104,7 @@ internal sealed class PreviewPipe : IDisposable
                 try
                 {
                     var completed = await Task.WhenAny(request.Reply.Task, closed)
-                        .WaitAsync(TimeSpan.FromMilliseconds(TimeoutMs), stop).ConfigureAwait(false);
+                        .WaitAsync(TimeSpan.FromMilliseconds(line.Contains("closet_view", StringComparison.Ordinal) ? 13500 : TimeoutMs), stop).ConfigureAwait(false);
                     if (completed == closed && await closed.ConfigureAwait(false) == 0) return;
                     if (completed == request.Reply.Task) reply = await request.Reply.Task.ConfigureAwait(false);
                 }

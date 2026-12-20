@@ -17,6 +17,7 @@ internal sealed class StudioWindow : Window, IDisposable
     private readonly LiveRoom _room;
     private readonly StylistLink _link;
     private readonly PictureCache _photos;
+    private readonly ShotTextures _shots;
     private readonly StudioView _view;
     private readonly IPluginLog _log;
     private bool _visible;
@@ -31,8 +32,10 @@ internal sealed class StudioWindow : Window, IDisposable
         _room = new LiveRoom(plugin,game,gameItem,pluginConfigs,ex => log.Warning(ex,"Could not index Forma Closet clothing"));
         _link = new StylistLink(_room.Desk);
         _photos = new PictureCache(textures);
+        _shots = new ShotTextures(textures);
         _theme = new Theme(ui);
-        _view = new StudioView(_theme,_room.Desk,_link,Picture,tools,_room.Previous);
+        _view = new StudioView(_theme,_room.Desk,_link,Picture,tools,_room.Previous)
+            { Shot=_shots.Get, OpenForma=plugin.OpenFormaSetup };
         Size = new(984,796);
         SizeCondition = ImGuiCond.FirstUseEver;
         SizeConstraints = new WindowSizeConstraints { MinimumSize = new Vector2(720,540), MaximumSize = new(4000,3000) };
@@ -59,6 +62,7 @@ internal sealed class StudioWindow : Window, IDisposable
 
     internal void Tick()
     {
+        _room.FinishKeep();
         if (!IsOpen)
         {
             if (_visible || _link.Listening) End();
@@ -68,6 +72,7 @@ internal sealed class StudioWindow : Window, IDisposable
         if (!_room.CheckActor()) _link.Stop();
         _room.Update();
         _link.Update();
+        _shots.Retain(_link.StudioViews);
     }
 
     public override void PreDraw() => _theme.Push();
@@ -97,6 +102,7 @@ internal sealed class StudioWindow : Window, IDisposable
         _link.Stop();
         _room.Desk.Close();
         _photos.Clear();
+        _shots.Dispose();
     }
 
     public override void OnClose() => End();
@@ -104,6 +110,7 @@ internal sealed class StudioWindow : Window, IDisposable
     public void Dispose()
     {
         End();
+        _room.Forma.End();
         _photos.Dispose();
         _theme.Dispose();
     }

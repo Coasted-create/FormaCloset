@@ -2628,6 +2628,8 @@ public sealed partial class ClosetSession : IClosetSession, ILooksOutfit, IDispo
         public bool Nothing { get; init; }
         public Dictionary<string, List<string>>? Options { get; set; }
         public int Version { get; set; }
+        public Styling.DyePair StudioDyes { get; set; }
+        public Styling.LinkedShape? StudioShape { get; set; }
 
         /// <summary> A ring: the finger it is tried on (or taken off); <see cref="Hands.Both"/> for anything else. </summary>
         public Hands Hand { get; set; }
@@ -2803,7 +2805,7 @@ public sealed partial class ClosetSession : IClosetSession, ILooksOutfit, IDispo
     }
 
     private static TryRequest Request(TryEntry t)
-        => new(t.Key, t.Nothing, t.Options, t.Version, t.Hand);
+        => new(t.Key, t.Nothing, t.Options, t.Version, t.Hand, Dyes: t.StudioDyes, Shape: t.StudioShape);
 
     /// <summary>
     /// What a try or a Keep sends to the wardrobe: the tries, and for each tried thing a take-off of every other slot of it,

@@ -2,6 +2,7 @@
 using Dalamud.Plugin.Services;
 using Lumina.Excel.Sheets;
 using FormaCloset.Library;
+using FormaCloset.Styling;
 
 namespace FormaCloset.Game;
 
@@ -12,6 +13,25 @@ namespace FormaCloset.Game;
 public sealed class ItemIndex
 {
     private readonly IPluginLog _log;
+    private volatile Dictionary<ulong, ItemRules> _rules = new();
+    private volatile GameDye[] _dyes = [];
+    internal ItemRules Rules(ulong id) => _rules.GetValueOrDefault(id);
+    internal IReadOnlyList<GameDye> Dyes => _dyes;
+
+    internal static ItemRules Restrictions(in Item item)
+    {
+        if (item.EquipSlotCategory.ValueNullable is not { } c) return default;
+        var blocks = (c.Head < 0 ? 1 : 0) | (c.Body < 0 ? 2 : 0) | (c.Gloves < 0 ? 4 : 0) |
+            (c.Legs < 0 ? 8 : 0) | (c.Feet < 0 ? 16 : 0) | (c.Ears < 0 ? 32 : 0) |
+            (c.Neck < 0 ? 64 : 0) | (c.Wrists < 0 ? 128 : 0) | (c.FingerR < 0 ? 256 : 0) |
+            (c.FingerL < 0 ? 512 : 0);
+        return new(Math.Min(2, (int)item.DyeCount), blocks);
+    }
+
+    internal static GameDye[] ReadDyes(IEnumerable<Stain> sheet)
+        => sheet.Where(row => row.RowId is > 0 and <= 255 && row.Shade != 0)
+            .Select(row => new GameDye((byte)row.RowId, Words.Plain(row.Name.ExtractText(), 72),
+                row.Color & 0xFFFFFFu, row.IsMetallic)).Where(d => d.Name.Length != 0).ToArray();
     private volatile Dictionary<string, ItemRef>? _byName;
     private volatile Dictionary<ulong, string>? _names;
     private volatile Dictionary<ulong, (uint Id, string Name)>? _weaponCategories;
@@ -45,6 +65,7 @@ public sealed class ItemIndex
     {
         var index = new Dictionary<string, ItemRef>(StringComparer.OrdinalIgnoreCase);
         var names = new Dictionary<ulong, string>();
+        var rules = new Dictionary<ulong, ItemRules>();
         var weapons = new Dictionary<ulong, (uint, string)>();
         try
         {
@@ -54,6 +75,7 @@ public sealed class ItemIndex
                 if (name.Length == 0 || SlotOf(row) is not { } slot)
                     continue;
                 names[row.RowId] = name;
+                rules[row.RowId] = Restrictions(row);
                 var category = row.ItemUICategory.ValueNullable is { } c ? (c.RowId, c.Name.ExtractText()) : (0u, string.Empty);
                 if (slot is "MainHand" or "OffHand" && category.Item1 != 0)
                     weapons[row.RowId] = category;
@@ -68,6 +90,9 @@ public sealed class ItemIndex
             _log.Warning($"Forma Closet: could not read the item list: {ex.Message}");
         }
 
+        _rules = rules;
+        try { _dyes = ReadDyes(data.GetExcelSheet<Stain>()); }
+        catch (Exception ex) { _log.Warning(ex,"Could not read the game dye catalog"); }
         _names            = names;
         _weaponCategories = weapons;
         _byName           = index;

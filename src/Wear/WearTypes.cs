@@ -61,6 +61,8 @@ public sealed class JournalEntry
     public string? LookBefore { get; set; }
     public string? LookAfter { get; set; }
     public bool EquipmentOnly { get; set; }
+    public Styling.LinkedShape? ShapeBefore { get; set; }
+    public Styling.LinkedShape? ShapeAfter { get; set; }
 
     /// <summary> Keep records before / after (mod directory → record, null = none). </summary>
     public Dictionary<string, WornRecord?> WornBefore { get; set; } = new();
@@ -73,7 +75,7 @@ public sealed class JournalEntry
 /// <param name="Customize"> Glamourer customize key → value (hairstyle, face, tail shape). </param>
 /// <param name="Under"> Mods of an upper layer that must stay above this one (<see cref="FormaCloset.Closet.TryRequest.Under"/>). </param>
 public sealed record DressItem(string Mod, string Name, Dictionary<string, List<string>> Options, IReadOnlyList<(byte SlotId, ulong ItemId)> Picks,
-    IReadOnlyDictionary<string, int> Customize, IReadOnlyList<Socket> Sockets, IReadOnlyList<string>? Under = null);
+    IReadOnlyDictionary<string, int> Customize, IReadOnlyList<Socket> Sockets, IReadOnlyList<string>? Under = null, IReadOnlyDictionary<byte,Styling.DyePair>? Dyes = null);
 
 /// <summary> One part to take off: the mod and the socket it shows in. </summary>
 public sealed record TakeOffItem(string Mod, string Name, Socket Socket, IReadOnlyList<byte> SlotIds);

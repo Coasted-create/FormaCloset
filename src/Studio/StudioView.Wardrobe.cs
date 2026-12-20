@@ -264,6 +264,7 @@ internal sealed partial class StudioView
         Wrap(item.Name, Text);
         if (item.Author != "") Wrap(item.Author, Faint);
         Wrap(item.ShelfName + (item.Kind != "" ? " · " + item.Kind : ""), Accent);
+        if (item.Suggestions.Length > 0) Wrap(string.Join(" · ",item.Suggestions), Faint);
         if(item.Colors.Length>0)
         {
             foreach(var swatch in item.Colors)
@@ -290,6 +291,7 @@ internal sealed partial class StudioView
                 if (_desk.Add(item, slot, true) == null) _details = "";
         }
         ImGui.EndGroup();
+        Feedback(new Ensemble(item.Name,"",[new(item.Key, Slots.All(item.SlotsMask).First())]));
         ModOptions(item);
         if (Index.IsSet(item))
         {

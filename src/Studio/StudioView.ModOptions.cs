@@ -20,6 +20,8 @@ internal sealed partial class StudioView
             "Öffnet diese Mod. Änderungen in Penumbra können nach der Vorschau bestehen bleiben."));
         var (items, fallback) = Room.BaseItems(item.Key);
         bool exact = _desk.Preview?.Pieces.Any(p => p.Key == item.Key) == true;
+        if (exact && _desk.PreviewSettings is { } look)
+            PieceDyes(look,look.Pieces.First(p => p.Key == item.Key));
         if (groups.Length == 0 && items.Count < 2) return;
         if (!active)
         {
@@ -87,7 +89,9 @@ internal sealed partial class StudioView
                 try
                 {
                     ImGui.Spacing();
-                    bool changed = edits?.ContainsKey(group.Group) == true;
+                    var choices = edits?.GetValueOrDefault(group.Group);
+                    var currentValues = choices ?? group.On;
+                    bool changed = choices!=null;
                     if (changed)
                     {
                         if (ImGui.SmallButton(T("Reset","Zurücksetzen")))
@@ -101,13 +105,13 @@ internal sealed partial class StudioView
                     if (!group.Multi)
                     {
                         ImGui.SetNextItemWidth(-1);
-                        if (!ImGui.BeginCombo("##pick",Short(group.On.FirstOrDefault() ?? "—",Width-42*S))) continue;
+                        if (!ImGui.BeginCombo("##pick",Short(currentValues.FirstOrDefault() ?? "—",Width-42*S))) continue;
                         try
                         {
                             for (int n=0; n<group.Choices.Count; ++n)
                             {
                                 string option = group.Choices[n];
-                                if (ImGui.Selectable(Words.Plain(option,180)+"##pick"+n,group.On.Contains(option)))
+                                if (ImGui.Selectable(Words.Plain(option,180)+"##pick"+n,currentValues.Contains(option)))
                                 {
                                     _desk.ChangeOption(item.Key, group.Group, [option]);
                                     return;
@@ -125,11 +129,11 @@ internal sealed partial class StudioView
                     {
                         if (pairs && n%2==1) ImGui.SameLine(start+half+Spacing);
                         string option = group.Choices[n];
-                        bool on = group.On.Contains(option);
+                        bool on = currentValues.Contains(option);
                         var label = Short(Words.Plain(option,180), Width-ImGui.GetFrameHeight()-12*S);
                         if (ImGui.Checkbox(label+"##toggle"+n,ref on))
                         {
-                            string[] values = group.Choices.Where(c => c == option ? on : group.On.Contains(c)).ToArray();
+                            string[] values = group.Choices.Where(c => c == option ? on : currentValues.Contains(c)).ToArray();
                             _desk.ChangeOption(item.Key, group.Group, values);
                             return;
                         }

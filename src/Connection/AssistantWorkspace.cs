@@ -111,6 +111,20 @@ internal static class AssistantWorkspace
            Verify with closet_status after the redraw. A requested preview is not a verified fit.
            Use closet_revert on request only for a current assistant preview. Never automate Keep.
            If the response is uncertain or stale, refresh status and review before any new action.
+        8. Use closet_options for actual base versions, sizes and toggles. Use closet_palette
+           for dye IDs and themes. closet_configure refines a card and also changes its active
+           assistant try-on, so ask before a live change. Check closet_inspect and wait for
+           redraw. For a wrong base garment try its other version when requested.
+        9. Use closet_recall to show a saved outfit, with its one-based number from closet_saved.
+           With access.shapes, closet_shapes lists names and revisions for closet_configure.
+           Linking a shape changes the whole preview while the original editor draft is preserved.
+        10. Only on request and with access.characterViews, use closet_view for one equipped
+            body crop. Automatic angles require access.angles. Never save or resend a crop.
+            Wait at least two seconds between views. Inspect silhouette, overlaps and fit.
+        11. With access.designer, use closet_designer controls to get Forma preferences, masks
+            and sliders. Request only the edits the player wants. Use both current revisions.
+            End any linked shape preview first. Check status and pending before further changes.
+            Never retry an uncertain edit. Only the player can save a Forma preset.
         """;
     private static byte[] Embedded(string name)
     {

@@ -431,8 +431,8 @@ public sealed class Ipc : IDisposable
     public int ApplyDesign(Guid id, int objectIndex)
         => Call("Glamourer.ApplyDesign", () => _glamourerApplyDesign.InvokeFunc(id, objectIndex, 0, FlagOnce | FlagEquipment | FlagCustomization), CallFailed);
 
-    public int SetItem(int objectIndex, byte slot, ulong itemId)
-        => Call("Glamourer.SetItem", () => _glamourerSetItem.InvokeFunc(objectIndex, slot, itemId, NoStains, 0, FlagOnce), CallFailed);
+    public int SetItem(int objectIndex, byte slot, ulong itemId, Styling.DyePair dyes = default)
+        => Call("Glamourer.SetItem", () => _glamourerSetItem.InvokeFunc(objectIndex, slot, itemId, dyes == default ? NoStains : [dyes.First, dyes.Second], 0, FlagOnce), CallFailed);
 
     public void Dispose()
     {

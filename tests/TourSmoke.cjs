@@ -14,7 +14,7 @@ const executablePath = [process.env.EDGE_PATH, process.env['ProgramFiles(x86)']+
   page.on('pageerror',e=>errors.push(String(e)));
   await page.goto(pathToFileURL(filename).href);
   await page.locator('#steps button').first().waitFor({timeout:4000});
-  assert.equal(await page.locator('#steps button').count(),12);
+  assert.equal(await page.locator('#steps button').count(),16);
   const check=async(i)=>{
     const state=await page.evaluate(async()=>{
        const image = document.querySelector('#screen');
@@ -31,6 +31,15 @@ const executablePath = [process.env.EDGE_PATH, process.env['ProgramFiles(x86)']+
   await check(3);
   await page.locator('button[title="Show Option A"]').click();
   await check(6);
+  await page.locator('button[title="Show Studio"]').click();
+  await check(13);
+  await page.locator('button[title="Show Options"]').click();
+  await check(14);
+  await page.locator('button[title="Show Toggles"]').click();
+  await check(15);
+  await page.locator('button[title="Show Studio"]').click();
+  await page.locator('button[title="Show Option A"]').click();
+  await check(6);
   await page.screenshot({path:path.resolve(__dirname,'../.local/tour-desktop.png'),fullPage:true});
   await page.locator('button[title="Show Option B"]').click();
   await check(8);
@@ -41,13 +50,13 @@ const executablePath = [process.env.EDGE_PATH, process.env['ProgramFiles(x86)']+
   for(const [width,height] of [[1440,810],[390,844]]){
    await page.setViewportSize({width,height});
    await page.locator('#steps button').first().click();
-   for(let i=1;i<=12;i++){
+   for(let i=1;i<=16;i++){
     await check(i);
     await page.keyboard.press('ArrowRight');
    }
    await page.locator('#language').click();
    assert.deepEqual(errors,[]);
   }
-  console.log('PASS offline tour, 24 language views, mobile, desktop, color search, choice B and Keep review');
+  console.log('PASS offline tour, 32 language views, mobile, desktop, color search, choice B and Keep review');
  } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

@@ -25,10 +25,14 @@ public sealed partial class Wardrobe
     // must not drop the Keep's check, which is the one that may fix something.
     private SlotCheck? _keepCheck;
     private SlotCheck? _tryCheck;
+    private readonly Dictionary<string,string> _previewMismatches = new();
+    internal string? StudioMismatch(string slot) => _previewActive && _tryCheck == null
+        ? _previewMismatches.GetValueOrDefault(slot) : null;
 
     /// <summary> Asks for a check a moment after the game has loaded the new models. </summary>
     private void ScheduleSlotCheck(IReadOnlyList<DressItem> items, Guid collection, bool preview)
     {
+        if (preview) _previewMismatches.Clear();
         var wanted = new Dictionary<string, DressItem>(StringComparer.OrdinalIgnoreCase);
         // the later item is the one meant to show; the slot is the one the item went on (a ring mod's piece says "right
         // ring", but it may have gone on the left hand)
@@ -84,6 +88,7 @@ public sealed partial class Wardrobe
             if (showing is { } dir && dir.Equals(item.Mod, StringComparison.OrdinalIgnoreCase))
                 continue;
 
+            if (check.Preview) _previewMismatches[slot] = showing == null ? "base_visible" : "other_visible";
             bad.Add((slot, item, showing, string.Empty));
             if (showing is { } other)
                 losers.Add((slot, item, other));

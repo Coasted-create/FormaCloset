@@ -1,3 +1,8 @@
+if (args.Length==2 && args[0]=="--game")
+{
+    ArchiveTests.Run(args[1]);
+    return;
+}
 if (args.Length is 4 or 5 && args[0] == "--inventory")
 {
     RealLibrary.Run(args[1],args[2],args[3],args.ElementAtOrDefault(4));

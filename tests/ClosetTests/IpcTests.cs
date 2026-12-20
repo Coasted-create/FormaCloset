@@ -21,6 +21,7 @@ internal static class IpcTests
         var temporary=new HashSet<string>();
         var equipment=new List<byte>();
         var itemIds=new List<ulong>();
+        var stains=new List<byte[]>();
         var flags=new List<ulong>();
         var writes=new List<string>();
         var changes=new Dictionary<string,(bool,int,Dictionary<string,List<string>>,bool,bool)>();
@@ -56,6 +57,7 @@ internal static class IpcTests
                     invalidActor |= a[0] is not 0;
                     equipment.Add((byte)a[1]!);
                     itemIds.Add((ulong)a[2]!);
+                    stains.Add(((IEnumerable<byte>)a[3]!).ToArray());
                     return failure=="equip" && equipment.Count%2==0 ? 2 : 0;
                 case "Glamourer.ApplyState":
                     invalidActor |= a[1] is not 0 || host.Actor!="Original";
@@ -91,7 +93,7 @@ internal static class IpcTests
         game.Frame(12,0);
         session.Update();
         var index=ClothingIndex.Build(session.StudioClothing(),"",3);
-        var look=new Ensemble("Pair","",[new(shirt.Key,1),new(boots.Key,4)]);
+        var look=new Ensemble("Pair","",[new(shirt.Key,1),new(boots.Key,4)]) { Dyes = new() { [1] = new(7,13) } };
         List<TryRequest> requests=[];
         Require(game.PlayerKey()=="Original@0" && ipc.PenumbraAvailable && ipc.GlamourerAvailable,"Test actor and IPC available");
         Require(session.StudioTry(look,index,0,null,copy=>requests=copy.ToList()),"Generate production clothing requests");
@@ -112,6 +114,8 @@ internal static class IpcTests
         Require(wardrobe.Previewing && temporary.SetEquals(["shirt","boots"]) && writes.Count==0,
             "Preview uses two temporary settings only. "+wardrobe.Message.Text);
         Require(equipment.SequenceEqual(shirt.SlotIds.Concat(boots.SlotIds)),"Exact game slots only");
+        Require(stains[0].SequenceEqual(new byte[]{7,13}) && stains[1].SequenceEqual(new byte[]{0,0}),
+            "Exact two-channel preview stains only on requested piece");
         Require(itemIds[0]==9283,"Glamourer receives targeted jacket instead of Spencer");
         wardrobe.PutBack();
         Frame();
@@ -176,6 +180,61 @@ internal static class IpcTests
         wardrobe.Undo(id);
         Frame();
         Require(changes.Count==0 && journal.NextUndo==null,"Restoration can be retried");
+#if WITH_FORMA
+        using (var peer=new Forma.Tests.PairedEditor(Path.Combine(root,"paired-wardrobe")))
+        {
+            var bridge=new FormaCloset.Connection.FormaBridge(peer.Dispatch);
+            wardrobe.Forma=bridge;
+            var shape=bridge.Catalog().Single();
+            var draft=peer.Draft;
+            var complete=look with { Shape=shape };
+            Frame();
+            Require(bridge.Begin(shape)==null && peer.Overlay==shape.Name,"Paired shape starts");
+            Require(session.StudioTry(complete,index,0,look,copy=>requests=copy.ToList()) &&
+                requests.All(r=>r.Shape==shape),"Studio propagates the shape through all wear requests");
+            Preview();
+            id=Guid.NewGuid();
+            wardrobe.Keep(id,"Complete",requests);
+            Frame();
+            Require(wardrobe.Step(id)==StepState.Done && changes.Count==2 && peer.Worn==shape.Name &&
+                peer.Overlay==null && journal.NextUndo?.ShapeAfter==shape && peer.Draft==draft && peer.ProfileIntact,
+                "Keep clothing and shape with the same journal entry");
+            peer.Enabled=false;
+            wardrobe.Undo(id);
+            Frame();
+            Require(changes.Count==2 && journal.NextUndo?.ShapeAfter==shape && peer.Worn==shape.Name,
+                "Permission revocation protects both sides from partial undo");
+            peer.Enabled=true;
+            wardrobe.Undo(id);
+            Frame();
+            Require(changes.Count==0 && journal.NextUndo==null && peer.Worn==null && peer.ProfileIntact,
+                "Undo restores both peers");
+            Require(bridge.Begin(shape)==null,"Second overlay");
+            Preview();
+            id=Guid.NewGuid();
+            typeof(Wardrobe).GetField("_redrawAt",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!
+                .SetValue(wardrobe,DateTime.UtcNow);
+            wardrobe.Keep(id,"Expired",requests);
+            Require(wardrobe.Step(id)==StepState.Pending && changes.Count==0,"Redraw defers Keep");
+            peer.Enabled=false;
+            peer.Frame();
+            Frame();
+            Require(wardrobe.Step(id)==StepState.Failed && changes.Count==0 && peer.Worn==null && !bridge.Linked &&
+                journal.NextUndo==null && temporary.Count==0, $"Expired preview cannot commit equipment alone. Step={wardrobe.Step(id)}, mods={changes.Count}, worn={peer.Worn}, lease={bridge.Linked}, journal={journal.NextUndo!=null}, temporary={temporary.Count}, status={wardrobe.Message.Text}");
+            peer.Enabled=true;
+            Require(bridge.Begin(shape)==null,"Third overlay");
+            Preview();
+            failure="commit";
+            id=Guid.NewGuid();
+            wardrobe.Keep(id,"Contested",requests);
+            Frame();
+            bridge.End();
+            peer.Frame();
+            Require(wardrobe.Step(id)==StepState.Failed && changes.Count==0 && peer.Worn==null && peer.Overlay==null &&
+                peer.Draft==draft && peer.ProfileIntact, "Equipment failure keeps shape temporary and restores the draft");
+            failure="";
+        }
+#endif
         Require(!badKey && !invalidActor && !unsupported && flags.All(v=>v==(Ipc.FlagEquipment|Ipc.FlagOnce)),
             "No customization, foreign temporary key, unrelated IPC or other player");
         Console.WriteLine($"PASS {Checks-initial} real wardrobe steps with simulated Penumbra and Glamourer");

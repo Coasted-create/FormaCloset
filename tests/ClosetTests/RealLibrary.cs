@@ -110,6 +110,23 @@ internal static class RealLibrary
             int compatible = history.Entries.Count(e => Ensemble.Restore(e) is { } look &&
                 index.Validate(look.Pieces,config.Studio,0,false)==null);
             Console.WriteLine($"History validation: {compatible}/{history.Entries.Count} complete looks");
+            var problems=history.Entries.Select(Ensemble.Restore).OfType<Ensemble>().SelectMany(l=>l.Pieces)
+                .Where(p=>!index.ByKey.TryGetValue(p.Key,out var garment) || !garment.Fits(p.Slot))
+                .Distinct().GroupBy(p=>
+                {
+                    if (!cache.TryGetValue(p.Key.Mod,out var mod)) return "not_cached";
+                    var folder=ModFolder.Resolve(mods,p.Key.Mod);
+                    if (folder==null) return "removed_or_renamed";
+                    if (ModFolder.ReadFacts(folder,_=>true).Stamp!=mod.Stamp) return "definition_changed";
+                    var row=rows.FirstOrDefault(r=>r.Part.Key==p.Key);
+                    if (row.Part==null) return "route_unavailable";
+                    if (row.Shelf==Pieces.Hidden) return "hidden";
+                    if (!row.Part.FitsMe) return "simulated_body";
+                    if (ClothingIndex.Package(row.Part.Mod)==0) return "mixed_mod";
+                    if (row.Part.Versions.Count==0) return "missing_base";
+                    return "filtered";
+                });
+            Console.WriteLine("History issues by unique route: "+string.Join(" ",problems.Select(g=>$"{g.Key}={g.Count()}")));
         }
         Console.WriteLine($"Seed shelves {config.Closet.Shelves.Count}, hidden {config.Closet.Hidden.Count}, fit choices {config.Closet.FitChoices.Count}, photo round {config.Closet.PhotoRedo}");
         Console.WriteLine("Exclusions: " + string.Join(" ",rows.Where(row=>!index.ByKey.ContainsKey(row.Part.Key))

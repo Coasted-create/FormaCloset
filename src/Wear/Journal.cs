@@ -100,9 +100,12 @@ public sealed class Journal
         => Entries.Any(e => e.Id == id && e.Committed);
 
     /// <summary> Puts back how things were before the step. Returns how many things could not be put back (0: all fine). </summary>
+    internal Connection.FormaBridge? Forma { get; set; }
     public int Undo(JournalEntry entry)
     {
+        if (entry.ShapeAfter!=null && (entry.Owner!=_playerKey() || Forma?.Undo(entry,true)!=true)) return 1;
         var problems = Apply(entry, entry.Before, entry.LookBefore, entry.WornBefore);
+        if (problems==0 && entry.ShapeAfter!=null && Forma?.Undo(entry,false)!=true) ++problems;
         // A failed studio rollback stays available for a manual retry.
         entry.Undone    = !entry.EquipmentOnly || problems == 0;
         entry.Committed = true;

@@ -10,10 +10,18 @@
     <DalamudLibPath Condition="'$(DalamudLibPath)' == '' And '$(DALAMUD_HOME)' != ''">$(DALAMUD_HOME)/</DalamudLibPath>
     <DalamudLibPath Condition="'$(DalamudLibPath)' == ''">$(AppData)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(WithForma)' == 'true'">
+    <DefineConstants>$(DefineConstants);WITH_FORMA</DefineConstants>
+    <FormaRoot Condition="'$(FormaRoot)' == ''">$(MSBuildProjectDirectory)/../../../Forma</FormaRoot>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(WithForma)' == 'true'">
+    <ProjectReference Include="$(FormaRoot)/tests/Forma.Tests.csproj" />
+  </ItemGroup>
   <ItemGroup>
     <None Include="$(DalamudLibPath)cimgui.dll" Link="cimgui.dll" CopyToOutputDirectory="PreserveNewest"/>
     <ProjectReference Include="../../FormaCloset.csproj" />
     <Reference Include="Lumina"><HintPath>$(DalamudLibPath)Lumina.dll</HintPath></Reference>
+    <Reference Include="Lumina.Excel"><HintPath>$(DalamudLibPath)Lumina.Excel.dll</HintPath></Reference>
     <Reference Include="Newtonsoft.Json"><HintPath>$(DalamudLibPath)Newtonsoft.Json.dll</HintPath></Reference>
     <Reference Include="Dalamud"><HintPath>$(DalamudLibPath)Dalamud.dll</HintPath></Reference>
     <Reference Include="Dalamud.Bindings.ImGui"><HintPath>$(DalamudLibPath)Dalamud.Bindings.ImGui.dll</HintPath></Reference>

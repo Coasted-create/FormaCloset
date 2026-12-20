@@ -15,9 +15,12 @@ internal sealed class ClothingIndex
     internal readonly Dictionary<string, Garment[]> Sets;
     internal readonly Dictionary<string, (string Name, int Count)> Shelves;
 
+    internal Garment[][] Duplicates { get; }
+    internal ProblemItem[] Problems { get; private init; } = [];
     internal ClothingIndex(Garment[] all)
     {
         All = all;
+        Duplicates = WardrobeReview.Duplicates(all);
         ById = all.ToDictionary(g => g.Id);
         ByKey = all.ToDictionary(g => g.Key);
         Sets = all.GroupBy(g => g.Key.Mod, StringComparer.OrdinalIgnoreCase)
@@ -63,11 +66,12 @@ internal sealed class ClothingIndex
         return mask;
     }
 
-    internal static ClothingIndex Build(IEnumerable<ClothingSource> rows, string body, int epoch)
+    internal static ClothingIndex Build(IEnumerable<ClothingSource> rows, string body, int epoch, IReadOnlyList<LibMod>? mods = null)
     {
+        var input = rows.ToArray();
         var list = new List<Garment>();
         var custom = new Dictionary<string, string>();
-        foreach (var group in rows.GroupBy(r => r.Part.Mod))
+        foreach (var group in input.GroupBy(r => r.Part.Mod))
         {
             var mod = group.Key;
             var packageMask = Package(mod);
@@ -93,7 +97,8 @@ internal sealed class ClothingIndex
                     tags, fit, slots, packageMask | slots, mod.Facts.Stamp, p.VersionCount, mod.Since));
             }
         }
-        return new ClothingIndex(list.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.SlotsMask).ToArray());
+        return new ClothingIndex(list.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.SlotsMask).ToArray())
+            { Problems = WardrobeReview.Problems(mods ?? input.Select(r=>r.Part.Mod).Distinct().ToList(), input) };
     }
 
     internal bool IsSet(Garment item) => Sets.TryGetValue(item.Key.Mod, out var set) && set.Any(g => g.Family != item.Family);
@@ -104,7 +109,7 @@ internal sealed class ClothingIndex
             || item.Fit == FitHint.Different && !p.OtherFits) return false;
         foreach (var term in banned)
             if (item.Search.Contains(term, StringComparison.Ordinal) ||
-                item.Label(p).Contains(term, StringComparison.OrdinalIgnoreCase)) return false;
+                item.Label(p).Contains(term, StringComparison.OrdinalIgnoreCase) || item.Suggestions.Contains(term)) return false;
         return true;
     }
 
@@ -122,9 +127,10 @@ internal sealed class ClothingIndex
             (!filter.Favorites || g.Favorite(p)) && (!filter.Sets || IsSet(g)) &&
             (!filter.Excluded || p.Excluded.Contains(g.StorageKey)) &&
             (!assistant || Eligible(g, p, locks, banned)) &&
-            terms.All(t => g.Search.Contains(t, StringComparison.Ordinal) || g.Label(p).Contains(t, StringComparison.OrdinalIgnoreCase)));
+            terms.All(t => g.Matches(t,p)));
         if (filter.Newest) result = result.OrderByDescending(g => g.Added);
-        else if (assistant) result = result.OrderByDescending(g => g.Favorite(p)).ThenByDescending(g => g.Fit == FitHint.Matches);
+        else if (assistant) result = result.OrderByDescending(g => StyleMemory.Affinity(g,p) + (g.Favorite(p) ? 5 : 0))
+            .ThenByDescending(g => g.Fit == FitHint.Matches);
         var matches = result.ToArray();
         return new(matches.Skip(skip).Take(take).ToArray(), matches.Length);
     }

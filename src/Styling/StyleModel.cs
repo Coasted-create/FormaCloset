@@ -14,6 +14,8 @@ public sealed class StylePreferences
     public HashSet<string> Favorites { get; set; } = new();
     public HashSet<string> Excluded { get; set; } = new();
     public Dictionary<string, string> Labels { get; set; } = new();
+    public bool LearnStyle { get; set; } = true;
+    public Dictionary<string,StyleVote> Preferences { get; set; } = new();
     public List<SavedOutfit> Saved { get; set; } = new();
     // Permissions, session, locks, board and try-ons are intentionally transient.
 
@@ -25,6 +27,7 @@ public sealed class StylePreferences
         {
             string oldKey = new PartKey(before,socket).ToString();
             string newKey = new PartKey(after,socket).ToString();
+            if (Preferences.Remove(oldKey,out var vote)) { Preferences.TryAdd(newKey,vote); changed = true; }
             if (Favorites.Remove(oldKey)) { Favorites.Add(newKey); changed = true; }
             if (Excluded.Remove(oldKey)) { Excluded.Add(newKey); changed = true; }
             if (Labels.Remove(oldKey,out var label)) { Labels.TryAdd(newKey,label); changed = true; }
@@ -54,6 +57,9 @@ public sealed class SavedOutfit
     public Dictionary<int, string> Pieces { get; set; } = new();
     public Dictionary<int,ulong> BaseItems { get; set; } = new();
     public Dictionary<string, Dictionary<string,string[]>> Options { get; set; } = new();
+    public Dictionary<int,DyePair> Dyes { get; set; } = new();
+    public string Collection { get; set; } = "";
+    public LinkedShape? Shape { get; set; }
     public DateTime MadeUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -95,6 +101,9 @@ internal sealed record Garment(string Id, PartKey Key, PartKey Family, string Na
     internal string StorageKey { get; } = Key.ToString();
     // Framework-thread display metadata. Not part of wardrobe permissions or the saved outfit.
     internal Swatch[] Colors { get; set; } = [];
+    internal string[] Suggestions { get; } = WardrobeReview.Suggest(Name, Kind, Tags);
+    internal bool Matches(string term, StylePreferences p) => Search.Contains(term, StringComparison.Ordinal) ||
+        Label(p).Contains(term, StringComparison.OrdinalIgnoreCase) || Suggestions.Contains(term);
     internal string Search { get; } = string.Join(' ', Name, Author, ShelfName, Kind, Shelf, string.Join(' ', Tags)).ToLowerInvariant();
     internal bool Fits(int slot) => (SlotsMask & Slots.Bit(slot)) != 0;
     internal bool Favorite(StylePreferences p) => p.Favorites.Contains(StorageKey);
@@ -105,8 +114,30 @@ internal readonly record struct Pick(PartKey Key, int Slot);
 internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
 {
     internal Dictionary<int,ulong> BaseItems { get; init; } = new();
+    internal Dictionary<int,DyePair> Dyes { get; init; } = new();
+    internal LinkedShape? Shape { get; init; }
+    internal string Collection { get; init; } = "";
     // Explicit overrides only. All other groups follow the player's current settings.
     internal Dictionary<string, Dictionary<string,string[]>> Options { get; init; } = new();
+    // Two cards may use the same pieces but wear different versions, colors
+    // or shapes. Names and collections are labels, not changes to equipment.
+    internal bool SameSetup(Ensemble other)
+    {
+        if (ReferenceEquals(this,other)) return true;
+        if (Pieces.Length!=other.Pieces.Length || !Pieces.All(other.Pieces.Contains) ||
+            Shape?.Id!=other.Shape?.Id || Shape?.Revision!=other.Shape?.Revision ||
+            BaseItems.Count!=other.BaseItems.Count || Dyes.Count!=other.Dyes.Count || Options.Count!=other.Options.Count ||
+            !BaseItems.All(k=>other.BaseItems.TryGetValue(k.Key,out var value) && value==k.Value) ||
+            !Dyes.All(k=>other.Dyes.TryGetValue(k.Key,out var value) && value==k.Value)) return false;
+        foreach (var (mod,groups) in Options)
+        {
+            if (!other.Options.TryGetValue(mod,out var current) || current.Count!=groups.Count) return false;
+            foreach (var (group,values) in groups)
+                if (!current.TryGetValue(group,out var on) || on.Length!=values.Length || !on.All(values.Contains)) return false;
+        }
+        return true;
+    }
+
     internal Ensemble WithOption(string mod, string group, string[]? values)
     {
         var changes = new Dictionary<string, Dictionary<string,string[]>>(Options);
@@ -118,10 +149,24 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
         return this with { Options = changes };
     }
 
+    internal Ensemble WithPieces(IEnumerable<Pick> next)
+    {
+        var picks = next.OrderBy(p=>p.Slot).ToArray();
+        var same = picks.Where(Pieces.Contains).Select(p=>p.Slot).ToHashSet();
+        return this with
+        {
+            Pieces=picks,
+            BaseItems=BaseItems.Where(k=>same.Contains(k.Key)).ToDictionary(),
+            Dyes=Dyes.Where(k=>same.Contains(k.Key)).ToDictionary(),
+            Options=Options.Where(k=>picks.Any(p=>p.Key.Mod==k.Key)).ToDictionary()
+        };
+    }
+
     internal SavedOutfit Save() => new()
     {
         Name = Title,
-        Note = Reason,
+        Note = Reason, Shape = Shape, Collection = Collection,
+        Dyes = Dyes.Where(k => Pieces.Any(p => p.Slot == k.Key)).ToDictionary(),
         BaseItems = BaseItems.Where(k => Pieces.Any(p => p.Slot == k.Key)).ToDictionary(),
         Options = Options.Where(k => Pieces.Any(p => p.Key.Mod == k.Key))
             .ToDictionary(k => k.Key, k => k.Value.ToDictionary(g => g.Key, g => g.Value.ToArray())),
@@ -130,6 +175,8 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
     internal static Ensemble? Restore(SavedOutfit? saved)
     {
         if (saved?.Pieces is not { Count: >= 1 and <= 10 }) return null;
+        if (saved.Options?.Any(m=>m.Value==null || m.Value.Any(g=>g.Value==null || g.Value.Any(v=>v==null)))==true ||
+            saved.Shape is { } shape && (shape.Id==Guid.Empty || shape.Revision<1 || string.IsNullOrWhiteSpace(shape.Name))) return null;
         var list = new List<Pick>();
         foreach (var (slot, text) in saved.Pieces.OrderBy(p => p.Key))
         {
@@ -137,7 +184,8 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
             list.Add(new(key, slot));
         }
         return new(saved.Name ?? "", saved.Note ?? "", list.ToArray())
-            { Options = saved.Options ?? new(), BaseItems = saved.BaseItems ?? new() };
+            { Options = saved.Options ?? new(), BaseItems = saved.BaseItems ?? new(),
+                Dyes = saved.Dyes ?? new(), Shape = saved.Shape, Collection = saved.Collection ?? "" };
     }
 }
 

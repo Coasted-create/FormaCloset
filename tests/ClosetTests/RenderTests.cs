@@ -89,6 +89,7 @@ internal static unsafe class RenderTests
                 tiles.Add(new(new ImTextureID((ulong)atlas.Count),w,h));
             }
             var buffers = atlas.ToArray();
+            int rendered=0;
             foreach (var language in new[] {"en","de"})
             {
                 Loc.SetLanguage(language);
@@ -107,7 +108,15 @@ internal static unsafe class RenderTests
                 {
                     int n=Array.FindIndex(items,g=>g.Key==key);
                     return n>=0 && n<tiles.Count ? tiles[n] : null;
-                },()=>throw new InvalidOperationException(),()=>[]);
+                },()=>throw new InvalidOperationException(),()=>[])
+                {
+                    Shot=shot=>
+                    {
+                        var key=shot.Outfit.Pieces[0].Key;
+                        int n=Array.FindIndex(items,g=>g.Key==key);
+                        return n>=0 && n<tiles.Count ? tiles[n] : default(TileImage);
+                    }
+                };
                 desk.Favorite(items[0]);
                 desk.Favorite(items[5]);
                 desk.Favorite(items[7]);
@@ -151,6 +160,7 @@ internal static unsafe class RenderTests
                     var render = ImGui.GetDrawData();
                     if(render.TotalVtxCount < 500) throw new InvalidOperationException("Empty UI");
                     UiRenderer.Save(render.Handle,buffers,width,height,Path.Combine(output,name+"-"+language+".png"));
+                    rendered++;
                 }
                 Snapshot(Section.Wardrobe,"wardrobe");
                 Click(392,196);
@@ -175,6 +185,8 @@ internal static unsafe class RenderTests
                 Snapshot(Section.Stylist,"choice-c");
                 Click(345,290);
                 LogicTests.Require(desk.Selected==1 && !host.Trying,"Selecting B does not equip");
+                Snapshot(Section.Studio,"compare");
+                Snapshot(Section.Studio,"compare-small",720,540);
                 Snapshot(Section.Stylist,"choice-b");
                 Click(84,746);
                 LogicTests.Require(host.Previews==1 && desk.Preview==choices[1],"Preview click uses selected look");
@@ -191,7 +203,7 @@ internal static unsafe class RenderTests
                 LogicTests.Require(desk.Preferences.Saved.Count==2 && desk.Preferences.Saved[0].Name==choices[1].Title &&
                     host.Keeps==0 && !host.Trying,"Save B without applying it");
                 Snapshot(Section.Outfits,"outfits",760,590);
-                Click(200,254);
+                Click(200,290);
                 LogicTests.Require(ui.Page==Section.Stylist && desk.Source==Origin.Saved && desk.Selection?.Title==choices[1].Title,
                     "Review just-saved choice B");
                 Click(84,746);
@@ -209,19 +221,23 @@ internal static unsafe class RenderTests
                 Click(800,262);
                 Snapshot(Section.Wardrobe,"mod-options",984,1040);
                 clickHeight=1040;
-                Click(364,568);
+                Click(364,593);
                 LogicTests.Require(desk.PreviewSettings?.Options.Values.Any(v=>v["Top Toggles"].SequenceEqual(["Bow","Chains"])) == true,
                     "Checkbox edits the preview");
-                Click(49,537);
+                Snapshot(Section.Wardrobe,"toggle-on",984,1040);
+                Click(38,598);
+                LogicTests.Require(desk.PreviewSettings?.Options.Values.Any(v=>v["Top Toggles"].SequenceEqual(["Chains"])) == true,
+                    "Changing another toggle preserves the first preview edit");
+                Click(49,562);
                 LogicTests.Require(desk.PreviewSettings?.Options.Count==0,"Reset returns to original toggles");
-                Click(164,636);
+                Click(164,661);
                 Snapshot(Section.Wardrobe,"mod-design",984,1040);
-                Click(98,687);
+                Click(98,712);
                 LogicTests.Require(desk.PreviewSettings?.Options.Values.Any(v=>v["Design"].Single()=="Lace")==true,"Choose a design from dropdown");
                 host.Versions=[new(9283,"Best Man's Jacket",65770),new(10398,"Spotted Spencer",131306)];
-                Click(166,568);
+                Click(166,593);
                 Snapshot(Section.Wardrobe,"base-items",984,1040);
-                Click(115,642);
+                Click(115,667);
                 LogicTests.Require(desk.PreviewSettings?.BaseItems.Values.Contains(10398UL)==true,"Select alternate item");
                 clickHeight=796;
                 desk.Revert();
@@ -230,8 +246,33 @@ internal static unsafe class RenderTests
                 Thread.Sleep(150);
                 Snapshot(Section.Settings,"setup",1008,842);
                 Snapshot(Section.Wardrobe,"small",720,540);
+
+                // Render a paired Studio with no connected chat. Use the same
+                // local fixture images as the wardrobe in place of game captures.
+                host.Forma=new FormaBridge(new SharedAssistantTests().Peer);
+                host.Groups=[];
+                host.Versions=[];
+                LogicTests.Require(desk.Present(choices,Origin.Saved)==null,"Restore comparison board");
+                foreach (var choice in choices)
+                {
+                    desk.Select(Array.IndexOf(choices,choice));
+                    LogicTests.Require(desk.Try(choice)==null,"Start local comparison");
+                    LogicTests.Require(desk.ChooseShape(choice,host.Forma.Catalog().Single())==null,"Pair local shape");
+                    link.PinStudioView(desk.PreviewSettings!,"left");
+                    for(int i=0;i<8 && link.Capturing;i++)
+                    {
+                        link.Update();
+                        if (link.Capturing) Thread.Sleep(26);
+                    }
+                    LogicTests.Require(link.StudioError==null && !link.Capturing,"Finish local comparison");
+                }
+                LogicTests.Require(!link.Listening && link.StudioViews.Count==3,"Pin three try-ons without chat");
+                Snapshot(Section.Studio,"paired",984,1040);
+                Snapshot(Section.Studio,"paired-small",720,540);
+                link.ClearStudioViews();
+                desk.Revert();
             }
-            Console.WriteLine("PASS 36 ImGui renders with base item, option and outfit clicks in EN and DE");
+            Console.WriteLine($"PASS {rendered} ImGui renders with base item, option, outfit and paired Studio checks in EN and DE");
         }
         finally
         {

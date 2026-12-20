@@ -23,10 +23,10 @@ public sealed partial class ClosetSession
 
     private bool _studioKeep;
     internal bool CanUndoStudio(Guid id) => CanUndo && _undo[^1].Step == id;
-    internal void KeepStudio(string title)
+    internal Guid? KeepStudio(string title)
     {
         _studioKeep = true;
-        try { KeepNamed(title); }
+        try { KeepNamed(title); return _resolving?.Step; }
         finally { _studioKeep = false; }
     }
 
@@ -109,7 +109,7 @@ public sealed partial class ClosetSession
         return outfit.Pieces.Length > 0;
     }
 
-    // Only selected equipment, one wardrobe call. No character, colour, removal or implicit look requests.
+    // Selected equipment and its two game stain channels. No character or material overrides.
     internal bool StudioTry(Ensemble outfit, ClothingIndex snapshot, int locks, Ensemble? prior,
         Action<IReadOnlyList<TryRequest>> dispatch)
     {
@@ -121,6 +121,8 @@ public sealed partial class ClosetSession
         {
             Key = p.Key,
             Hand = StudioHand(p),
+            StudioDyes = outfit.Dyes.GetValueOrDefault(p.Slot),
+            StudioShape = outfit.Shape,
             Version = StudioVersion(outfit,p,_byKey[p.Key])
         }).ToArray();
         if (!ApplyStudioOptions(outfit,entries)) return false;
