@@ -55,8 +55,12 @@ public sealed class FitBodies : IDisposable
             if (!task.Wait(TimeSpan.FromSeconds(5)))
                 return null;
             var (resolved, mod) = task.Result;
-            if (resolved is { Length: > 0 } && Path.IsPathRooted(resolved) && File.Exists(resolved))
+            // Report the model as unavailable if the provider did not answer
+            // or a mod file disappeared after resolution.
+            if (string.IsNullOrWhiteSpace(resolved)) return null;
+            if (Path.IsPathRooted(resolved))
             {
+                if (!File.Exists(resolved)) return null;
                 using var stream = new FileStream(resolved, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 if (stream.Length > 64L << 20)
                     return null;
@@ -66,8 +70,7 @@ public sealed class FitBodies : IDisposable
             }
 
             // the game's own file (Penumbra answers with the game path itself), or a swap to another game path
-            var path = resolved is { Length: > 0 } && !Path.IsPathRooted(resolved) ? resolved : gamePath;
-            return _game.Read(path) is { } own ? (own, string.Empty) : null;
+            return _game.Read(resolved) is { } own ? (own, string.Empty) : null;
         }
         catch (Exception)
         {

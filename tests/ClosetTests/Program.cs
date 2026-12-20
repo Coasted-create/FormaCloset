@@ -1,3 +1,8 @@
+if (args.Length==3 && args[0]=="--contracts")
+{
+    IpcContractTests.Run(args[1],args[2]);
+    return;
+}
 if (args.Length==2 && args[0]=="--game")
 {
     ArchiveTests.Run(args[1]);
@@ -23,5 +28,6 @@ if(args.Length==1 && args[0]=="--clients")
 LogicTests.Run(scratch);
 LoadTests.Run(scratch);
 IpcTests.Run(scratch);
+IpcContractTests.BodyResolution(scratch);
 PaletteTests.Run();
 if (!args.Contains("--logic")) McpTests.Run(scratch);

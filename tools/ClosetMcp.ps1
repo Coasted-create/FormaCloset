@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $WarningPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 $client = Join-Path $PSScriptRoot 'ClosetChat.ps1'
-$serverInfo = @{ name = 'forma_closet'; version = '2.0.0' }
+$serverInfo = @{ name = 'forma_closet'; version = '2.0.1' }
 $capabilities = @{ tools = @{} }
 $modernVersion = '2026-07-28'
 $legacyVersions = @('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')

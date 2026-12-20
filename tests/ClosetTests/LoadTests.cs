@@ -18,6 +18,8 @@ internal static class LoadTests
         public Configuration? Config;
         public string? Actor;
         public Func<string,object?[],object?>? Answer;
+        public Func<string,bool>? HasFunction;
+        public bool InlineFramework;
         public object Get(Type type, string? ipc=null)
         {
             if (ipc==null && Services.TryGetValue(type,out var old)) return old;
@@ -43,6 +45,9 @@ internal static class LoadTests
             switch (name)
             {
                 case "GetIpcSubscriber": Host.Readers.Add((string)args![0]!); return Host.Get(method.ReturnType,(string)args[0]!);
+                case "get_HasFunction": return Host.HasFunction?.Invoke(Channel!)==true;
+                case "RunOnFrameworkThread" when Host.InlineFramework && args![0] is Func<(string?,string)> run:
+                    return Task.FromResult(run());
                 case "Subscribe": Host.Hooks.Add((Channel!, (Delegate)args![0]!)); return null;
                 case "Unsubscribe": Host.Hooks.Remove((Channel!, (Delegate)args![0]!)); return null;
                 case "GetPluginConfig": return Host.Config;

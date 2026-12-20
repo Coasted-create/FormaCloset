@@ -1,4 +1,4 @@
-# Test report · Forma Closet 2.0.0
+# Test report · Forma Closet 2.0.1
 
 ## What was checked
 
@@ -11,6 +11,11 @@
 - Native ImGui frames in English and German, including small windows and test clicks through wardrobe, comparison, temporary preview, cancel, revert, saving and confirming. The offline render harness uses substituted Windows fonts. Local browser checks cover an interactive tour at mobile and desktop widths.
 - Color extraction on both generated studio backgrounds, all 13 color families, truncated files and malformed samples. The color estimator accepts the wardrobe generator's own baseline JPEG layout. It cannot reliably separate every trim, shadow or mannequin pixel.
 - A read-only scan of a local Mod Closet 2 cache and installed garment definitions with a simulated character. The scan produced three sample combinations and verified their equipment requests without applying them. Actual availability depends on your mods, body, character and Penumbra collection.
+
+## Compatibility checks in 2.0.1
+
+- Eight regression cases cover a modded body, a game body, a game file swap, null and empty replies, a missing mod file and both states of the optional Glamourer design update.
+- The API check verified the labels and signatures of 32 available IPC calls and three equipment flags against the libraries shipped with Penumbra 1.7.2.1 and Glamourer 1.7.1.3. That Glamourer build lacks the optional `Glamourer.UpdateDesign` channel. The check confirmed that Closet leaves it unused. The test reads assembly metadata without calling either running plugin.
 
 ## Combined release checks
 
@@ -40,6 +45,12 @@ The build has not been loaded in a live Dalamud session for this release. No mod
 ## Reproducing the offline checks
 
 In the source tree, run `.\Build.ps1` from PowerShell 7 with the .NET 10 SDK and Dalamud development libraries available. Use `-Mcp` to add local named-pipe tests and `-Render` to create the private tour with icon fallbacks. `-Clients` also needs Codex CLI and Claude Code installed. Client tests use temporary directories and do not send a chat prompt. The ZIP builder verifies the manifest, reads back every entry and compares it with its source. It excludes local tests' runtime data, rendered previews, wardrobe contents, profiles and generated assistant projects.
+
+To include the IPC check, supply the two trusted API DLLs in their original plugin folders along with their dependencies.
+
+```powershell
+.\Build.ps1 -PenumbraApi 'path/to/Penumbra.Api.dll' -GlamourerApi 'path/to/Glamourer.Api.dll'
+```
 
 Use `-Sqpack` with the local game archive folder to check item and dye metadata. With both source trees side by side, run the additional combined test in PowerShell from the Forma Closet root.
 

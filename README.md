@@ -1,4 +1,4 @@
-# Forma Closet 2.0
+# Forma Closet 2.0.1
 
 An independent Dalamud development plugin based on Mod Closet 2 v0.8.1.0, with Forma's dark interface, a clothing picker and an optional stylist for Codex and Claude. English and German are available in Settings. Forma Closet has its own command, configuration, working directory and Penumbra temporary-settings key. You can keep Forma and Mod Closet 2 installed.
 
@@ -11,6 +11,10 @@ https://raw.githubusercontent.com/Coasted-create/FormaPlugins/main/repo.json
 ```
 
 Open `/xlplugins`, search for **Forma Closet**, install it and run `/formacloset`. Right-click the installed plugin and select **Always auto-update** for automatic updates. Disable any development copy first. If you already added the [Forma](https://github.com/Coasted-create/Forma) feed, you can skip adding it again. The two plugins work independently.
+
+## What's new in 2.0.1
+
+The fit checker now asks Penumbra for the body model in your active collection. If Penumbra cannot resolve the model or the file is missing, the check reports it as unavailable. Closet also checks whether Glamourer supports updating a design in place before requesting it. Try-on and Keep work independently of that optional function.
 
 ## What you can do in 2.0
 

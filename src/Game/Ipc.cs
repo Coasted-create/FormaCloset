@@ -114,7 +114,7 @@ public sealed class Ipc : IDisposable
         _penumbraModMoved            = pi.GetIpcSubscriber<string, string, object>("Penumbra.ModMoved");
         _penumbraResourcePaths       = pi.GetIpcSubscriber<ushort[], Dictionary<string, HashSet<string>>?[]>("Penumbra.GetGameObjectResourcePaths.V5");
         _penumbraOpenMainWindow      = pi.GetIpcSubscriber<int, string, string, int>("Penumbra.OpenMainWindow.V5");
-        _penumbraResolvePlayerPath   = pi.GetIpcSubscriber<string, string>("Penumbra.ResolvePlayerPath.V5");
+        _penumbraResolvePlayerPath   = pi.GetIpcSubscriber<string, string>("Penumbra.ResolvePlayerPath");
         _penumbraRedrawn.Subscribe(OnRedrawn);
         _penumbraModAdded.Subscribe(OnModAddedOrDeleted);
         _penumbraModDeleted.Subscribe(OnModAddedOrDeleted);
@@ -415,6 +415,7 @@ public sealed class Ipc : IDisposable
         var started = FrameReport.CallStarted();
         try
         {
+            if (!_glamourerUpdateDesign.HasFunction) return null;
             return _glamourerUpdateDesign.InvokeFunc(id, design, 0);
         }
         catch

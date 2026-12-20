@@ -10,7 +10,9 @@ param(
     [switch]$Clients,
     [switch]$Render,
     [string]$Sqpack,
-    [string]$ThumbnailList
+    [string]$ThumbnailList,
+    [string]$PenumbraApi,
+    [string]$GlamourerApi
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -20,6 +22,7 @@ function Invoke-ClosetBuildStep([string[]]$Arguments) {
 }
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    if ([bool]$PenumbraApi -xor [bool]$GlamourerApi) { throw 'Supply both -PenumbraApi and -GlamourerApi for the IPC checks.' }
     $project = 'tests/ClosetTests/ClosetTests.csproj'
     $runner = 'tests/ClosetTests/bin/Release/net10.0-windows/ClosetTests.dll'
     Invoke-ClosetBuildStep @('build',$project,'-c','Release','-warnaserror','-p:NuGetAudit=false','--nologo')
@@ -28,6 +31,9 @@ try {
     else { Invoke-ClosetBuildStep @($runner,'--logic') }
     if ($Clients) { Invoke-ClosetBuildStep @($runner,'--clients') }
     if ($Sqpack) { Invoke-ClosetBuildStep @($runner,'--game',(Resolve-Path -LiteralPath $Sqpack).Path) }
+    if ($PenumbraApi) {
+        Invoke-ClosetBuildStep @($runner,'--contracts',(Resolve-Path -LiteralPath $PenumbraApi).Path,(Resolve-Path -LiteralPath $GlamourerApi).Path)
+    }
     if ($Render) {
         $renderArgs = @($runner,'--render','.local/renders')
         if ($ThumbnailList) { $renderArgs += (Resolve-Path -LiteralPath $ThumbnailList).Path }
