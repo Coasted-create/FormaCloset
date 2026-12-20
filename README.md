@@ -2,7 +2,17 @@
 
 An independent Dalamud development plugin based on Mod Closet 2 v0.8.1.0, with Forma's dark interface, a clothing picker and an optional stylist for Codex and Claude. English and German are available in Settings. Forma Closet has its own command, configuration, working directory and Penumbra temporary-settings key. You can keep Forma and Mod Closet 2 installed.
 
-## Get started
+## Install via Dalamud
+
+Enable **Penumbra** and **Glamourer**. In `/xlsettings` → **Experimental** → **Custom Plugin Repositories**, paste this URL, press **+**, enable the entry and save.
+
+```text
+https://raw.githubusercontent.com/Coasted-create/Forma/main/repo.json
+```
+
+Open `/xlplugins`, search for **Forma Closet**, install it and run `/formacloset`. Right-click the installed plugin and select **Always auto-update** for automatic updates. Disable any development copy first. If you already added the [Forma](https://github.com/Coasted-create/Forma) feed, you can skip adding it again. The two plugins work independently.
+
+## Manual installation and first steps
 
 1. Enable Penumbra and Glamourer. Open the game on your own character, outside combat, duties and GPose.
 2. Keep the extracted folder in a stable location. In Dalamud settings, open **Experimental → Dev Plugin Locations** and add the path to **FormaCloset.dll**. Leave **FormaCloset.json** next to it. Enable **Forma Closet** under the development plugins in `/xlplugins`.
