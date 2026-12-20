@@ -7,7 +7,7 @@ An independent Dalamud development plugin based on Mod Closet 2 v0.8.1.0, with F
 Enable **Penumbra** and **Glamourer**. In `/xlsettings` → **Experimental** → **Custom Plugin Repositories**, paste this URL, press **+**, enable the entry and save.
 
 ```text
-https://raw.githubusercontent.com/Coasted-create/Forma/main/repo.json
+https://raw.githubusercontent.com/Coasted-create/FormaPlugins/main/repo.json
 ```
 
 Open `/xlplugins`, search for **Forma Closet**, install it and run `/formacloset`. Right-click the installed plugin and select **Always auto-update** for automatic updates. Disable any development copy first. If you already added the [Forma](https://github.com/Coasted-create/Forma) feed, you can skip adding it again. The two plugins work independently.
