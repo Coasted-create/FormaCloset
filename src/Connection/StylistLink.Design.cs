@@ -12,7 +12,7 @@ internal sealed partial class StylistLink
     {
         Only(a,"session","revision","board","choice","scan");
         if (!CurrentBoard || _desk.BoardId != Int(a,"board",1,int.MaxValue)) return Bad("stale_board");
-        int idx = Int(a,"choice",1,3)-1;
+        int idx = Int(a,"choice",1,OutfitDesk.MaxSuggestions)-1;
         if (_desk.Board.ElementAtOrDefault(idx) is not { } look) return Bad("invalid_choice");
         if (Index.Validate(look.Pieces, Prefs, _desk.Locks) is { } issue) return Bad(issue);
         var trying = ReferenceEquals(_desk.Preview,look) && _desk.RemotePreview;
@@ -48,7 +48,7 @@ internal sealed partial class StylistLink
         if (a.TryGetProperty("choice",out _) || a.TryGetProperty("board",out _))
         {
             if (!CurrentBoard || Int(a,"board",1,int.MaxValue) != _desk.BoardId) return Bad("stale_board");
-            look = _desk.Board.ElementAtOrDefault(Int(a,"choice",1,3)-1);
+            look = _desk.Board.ElementAtOrDefault(Int(a,"choice",1,OutfitDesk.MaxSuggestions)-1);
             if (look == null || !look.Pieces.Any(p=>p.Key==key)) return Bad("invalid_choice");
             if (Index.Validate(look.Pieces,Prefs,_desk.Locks) is { } why) return Bad(why);
         }
@@ -95,7 +95,7 @@ internal sealed partial class StylistLink
     {
         Only(a,"session","revision","board","choice","changes","palette","title","reason","shape","shapeRevision","fit","angle","view","observation");
         if (!CurrentBoard || _desk.BoardId != Int(a,"board",1,int.MaxValue)) return Bad("stale_board");
-        int idx = Int(a,"choice",1,3)-1;
+        int idx = Int(a,"choice",1,OutfitDesk.MaxSuggestions)-1;
         if (_desk.Board.ElementAtOrDefault(idx) is not { } old) return Bad("invalid_choice");
         var trying = ReferenceEquals(old,_desk.Preview);
         if (trying && !AllowPreview) return Bad("preview_disabled");

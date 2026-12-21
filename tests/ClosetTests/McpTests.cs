@@ -141,6 +141,20 @@ internal static class McpTests
             var bad=new{session,revision,outfits=new[]{new{title="Invalid",reason="Conflict",items=new[]{new{id=items[0].Id,slot="body"},new{id=items[4].Id,slot="body"}}}}};
             Tool("closet_propose",bad,true);
             Require(desk.Board.Length==0 && host.Previews==0,"Invalid board atomic");
+            var many=items.Take(15).Select((item,i)=>new{title=$"Look {i+1}",reason=new string('花',260),
+                items=new[]{new{id=item.Id,slot=Slots.Names[Fixture.Pick(item).Slot]}}}).ToArray();
+            var large=Tool("closet_propose",new{session,revision,outfits=many});
+            revision=desk.Revision;
+            int groupId=desk.BoardId;
+            Require(desk.Board.Length==15 && desk.History.Entries.Count>=15 && !host.Trying,"15 distinct proposals in one call");
+            Tool("closet_propose",new{session,revision,outfits=many.Append(many[0]).ToArray()},true);
+            Tool("closet_inspect",new{session,revision,board=groupId,choice=16},true);
+            Require(desk.BoardId==groupId && desk.Board.Length==15,"Invalid requests keep the original board");
+            Tool("closet_inspect",new{session,revision,board=groupId,choice=15});
+            Tool("closet_options",new{session,revision,board=groupId,choice=15,id=items[14].Id});
+            Tool("closet_configure",new{session,revision,board=groupId,choice=15,title="Last card"});
+            revision=desk.Revision;
+            Require(Tool("closet_status",new{})["proposals"]!.AsArray().Count==15 && desk.Board[14].Title=="Last card","Last proposal stays addressable");
             var looks=new[]{new{title="Winter",reason="Festive knit",items=new[]{new{id=sample.Id,slot="body"},new{id=items[5].Id,slot="feet"}}},
                 new{title="Cosy",reason="A soft hoodie",items=new[]{new{id=items[4].Id,slot="body"},new{id=items[9].Id,slot="feet"}}}};
             var board=Tool("closet_propose",new{session,revision,outfits=looks});

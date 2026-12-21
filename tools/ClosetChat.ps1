@@ -4,9 +4,9 @@
 param([string] $Request = '{"tool":"closet_status","arguments":{}}')
 $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
-if ($Request.Length -gt 16384 -or $Request -match '[\r\n]') { throw 'Expected one request line.' }
+if ($Request.Length -gt 65536 -or $Request -match '[\r\n]') { throw 'Expected one request line.' }
 $payload = $utf8.GetBytes($Request + [char]10)
-if ($payload.Length -gt 16385) { throw 'Request too large.' }
+if ($payload.Length -gt 65537) { throw 'Request too large.' }
 $deadline = [Threading.CancellationTokenSource]::new(17000)
 $options = [IO.Pipes.PipeOptions]::Asynchronous -bor [IO.Pipes.PipeOptions]::CurrentUserOnly
 $pipe = [IO.Pipes.NamedPipeClientStream]::new('.', 'FormaCloset.Stylist.v1', [IO.Pipes.PipeDirection]::InOut,

@@ -100,14 +100,14 @@ internal static class AssistantWorkspace
            Use closet_photos only when access.photos and the items have photo=true. These are
            generated previews, so the dye and final fit may differ. Do not claim to have seen
            colors or an equipped look you did not see. Explain if your choice relies on tags.
-        5. Send closet_propose with one to three distinct outfits. Give each a title, a short
+        5. Send closet_propose with one to 15 distinct outfits in one request. Give each a title, a short
            reason and items containing only id and slot. Include all draft items. Refer to the
-           choices as A, B and C in displayed order. This sends ideas to the Stylist tab.
-        6. For follow-up requests use closet_status.proposals. Choice numbers 1, 2 and 3
-           refer to cards A, B and C. Check which is selected and which is being tried on.
+           choices as A through O in displayed order. This sends ideas to the Stylist tab.
+        6. For follow-up requests use closet_status.proposals. Choice numbers 1 through 15
+           refer to cards A through O. Check which is selected and which is being tried on.
            A new board replaces the old suggestions. Preserve any pieces the player names.
         7. Only when the user asks for an actual try-on and access.canPreview is true, use
-           closet_preview with the current board, revision and choice number (1, 2 or 3).
+           closet_preview with the current board, revision and choice number (1 through 15).
            Verify with closet_status after the redraw. A requested preview is not a verified fit.
            Use closet_revert on request only for a current assistant preview. Never automate Keep.
            If the response is uncertain or stale, refresh status and review before any new action.

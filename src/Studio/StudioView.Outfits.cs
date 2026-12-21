@@ -140,19 +140,43 @@ internal sealed partial class StudioView
         if(_desk.Intent!=old)_desk.Changed();
     }
 
+    // Derive the page from the selected choice so remote previews and
+    // both views stay in sync. Navigation never requests a try-on.
+    private int SuggestionPage(int count)
+    {
+        if(count<=3)return 0;
+        var pages=(count+2)/3;
+        var width=(Width-(pages-1)*Spacing)/pages;
+        for(int p=0;p<pages;p++)
+        {
+            if(p>0)ImGui.SameLine();
+            int first=3*p,last=Math.Min(count-1,first+2);
+            string label=first==last?$"{(char)('A'+first)}":$"{(char)('A'+first)}–{(char)('A'+last)}";
+            if(Button(label,new(width,ImGui.GetFrameHeight()),_desk.Selected/3==p?Kind.Primary:Kind.Secondary,
+                Fa.None,true,"##suggestions"+p))_desk.Select(first);
+            Hint(string.Join("\n",_desk.Board.Skip(first).Take(3).Select((v,i)=>$"{(char)('A'+first+i)} · {v.Title}")));
+        }
+        return _desk.Selected/3*3;
+    }
+
     private void Stylist()
     {
         IntentPicker();
         var width = Width;
         var h = ImGui.GetFrameHeight();
         var mixW = Math.Min(156*S, width*.38f);
-        ImGui.SetNextItemWidth(width-mixW-Spacing);
+        var countWidth=Math.Min(85*S,width*.21f);
+        ImGui.SetNextItemWidth(width-mixW-countWidth-2*Spacing);
         ImGui.InputTextWithHint("##localTerms", T("Local mix · try lace or boots","Lokaler Mix · z. B. Spitze oder Boots"), ref _mixTerms, 120);
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(countWidth);
+        ImGui.SliderInt("##mixCount",ref _desk.MixCount,1,OutfitDesk.MaxSuggestions,"%d",ImGuiSliderFlags.AlwaysClamp);
+        Hint(T("Number of suggestions (1–15)","Anzahl der Vorschläge (1–15)"));
         ImGui.SameLine();
         if (Button(T("Mix outfits","Outfit-Mix"), new(mixW,h), Kind.Secondary, Fa.Dice, Room.Ready, "##mix"))
             _desk.Shuffle(_mixTerms);
-        Hint(T("Generate up to three combinations locally. Your draft pieces stay in each one.",
-            "Erstelle lokal bis zu drei Kombinationen mit den Teilen deines Entwurfs."));
+        Hint(T("Generate up to 15 combinations locally. Your draft pieces stay in each one.",
+            "Erstelle lokal bis zu 15 Kombinationen mit den Teilen deines Entwurfs."));
         if (_desk.Board.Length == 0)
         {
             ImGui.Spacing();
@@ -185,12 +209,13 @@ internal sealed partial class StudioView
         ImGui.TextColored(Accent, local + "   /   " + (_desk.Selected+1) + " " + T("of","von") + " " + _desk.Board.Length);
         ImGui.SameLine();
         if (ImGui.SmallButton(T("Clear ideas","Ideen löschen"))) { _desk.ClearBoard(); return; }
-        var cols = _desk.Board.Length;
+        int start=SuggestionPage(_desk.Board.Length);
+        var cols = Math.Min(3,_desk.Board.Length);
         var w = MathF.Floor((Width - (cols-1)*Spacing) / cols);
         var cardH = Math.Clamp(w * 1.16f, 142*S, 225*S);
-        for (int i = 0; i < cols; ++i)
+        for (int i = start; i < Math.Min(start+cols,_desk.Board.Length); ++i)
         {
-            if (i > 0) ImGui.SameLine();
+            if (i > start) ImGui.SameLine();
             if (IdeaCard("idea"+i,_desk.Board[i],new(w,cardH), i == _desk.Selected,i)) _desk.Select(i);
         }
         var look = _desk.Selection!;

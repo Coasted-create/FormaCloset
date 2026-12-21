@@ -1,4 +1,8 @@
-# Forma Closet 2.9.0
+# Forma Closet 2.9.1
+
+Ask Codex or Claude for **up to 15 suggestions in one request**. Jump between groups A–C through M–O in Stylist or Studio. Each group uses the same board, and changing pages leaves your current try-on alone. For local suggestions, set the count beside **Mix outfits**. The default is three. Fewer looks may be available with your current locks or filters.
+
+After updating, regenerate your assistant project in `/formacloset setup` and reopen it in a new chat to load the expanded tool limits.
 
 An independent Dalamud development plugin based on Mod Closet 2 v0.8.1.0, with Forma's dark interface, a clothing picker and an optional stylist for Codex and Claude. English and German are available in Settings. Forma Closet has its own command, configuration, working directory and Penumbra temporary-settings key. You can keep Forma and Mod Closet 2 installed.
 
@@ -87,7 +91,7 @@ For outfit-specific shaping, also enable **Allow temporary outfit fit adjustment
 2. Keep the extracted folder in a stable location. In Dalamud settings, open **Experimental → Dev Plugin Locations** and add the path to **FormaCloset.dll**. Leave **FormaCloset.json** next to it. Enable **Forma Closet** under the development plugins in `/xlplugins`.
 3. Run `/formacloset` and let the library finish reading. A large collection can take a while on first use. End any active try-on in another wardrobe plugin before previewing here.
 4. Click a clothing card to add or remove a piece. Right-click for color swatches, tags, favorites, exclusions and replacement. A padlock protects the item you are already wearing in that slot. Use **Clear draft** when you want the stylist to start from scratch.
-5. Under **Stylist**, use **Mix outfits** to make local combinations, or set up a chat below. Select A, B or C to compare the proposed pieces. **Edit this outfit** brings them into your draft.
+5. Under **Stylist**, use **Mix outfits** to make local combinations, or set up a chat below. Select a card from A through O to compare the proposed pieces. **Edit this outfit** brings them into your draft.
 
 ### Try, save or keep
 

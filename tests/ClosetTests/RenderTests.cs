@@ -303,6 +303,15 @@ internal static unsafe class RenderTests
                 Snapshot(Section.Studio,"paired-small",720,540);
                 link.ClearStudioViews();
                 desk.Revert();
+                var many=items.Take(15).Select(g=>new Ensemble(g.Name,"",[Fixture.Pick(g)])).ToArray();
+                LogicTests.Require(desk.Present(many,Origin.Local)==null,"Show all fifteen");
+                desk.Select(14);
+                Snapshot(Section.Stylist,"fifteen");
+                Snapshot(Section.Studio,"last-page",720,540);
+                LogicTests.Require(desk.Try(desk.Selection!)==null && desk.Preview==many[14],"Try on card O");
+                desk.Select(1);
+                LogicTests.Require(desk.Preview==many[14] && desk.Board.Length==15,"Navigation leaves the preview intact");
+                desk.Revert();
             }
             Console.WriteLine($"PASS {rendered} ImGui renders with base item, option, outfit and paired Studio checks in EN and DE");
         }

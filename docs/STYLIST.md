@@ -75,9 +75,9 @@ A change to the assistant's active try-on counts against the live correction bud
 | `closet_search` | Search by words, shelf, technical slot, newest, favorites, sets or a specific item's set. With photos enabled, use `color` for a color family or `similar` with a known garment ID. Use offset to page through up to 40 results at a time. |
 | `closet_photos` | Request eligible thumbnails by item ID with photo permission. |
 | `closet_saved` | Read compatible Forma Closet saves, ten per page. The private suggestion history is excluded. |
-| `closet_ideas` | Generate combinations from sets, preferences, a seed and optional `occasion`, `aesthetic`, `anchor` or `slot`. |
-| `closet_propose` | Post one to three distinct named outfits with reasons. Include all draft items. Each outfit can carry a `shape`, `shapeRevision`, `fit` and `angle`. |
-| `closet_preview` | Request a temporary preview for the current board and choice 1, 2 or 3. |
+| `closet_ideas` | Set `count` from 1 to 15 (default 3). Generate combinations from sets, preferences, a seed and optional `occasion`, `aesthetic`, `anchor` or `slot`. |
+| `closet_propose` | Post one to 15 distinct named outfits in one request with reasons. Include all draft items. Each outfit can carry a `shape`, `shapeRevision`, `fit` and `angle`. |
+| `closet_preview` | Request a temporary preview for the current board and choice 1 through 15. |
 | `closet_revert` | End the current assistant preview. |
 | `closet_recall` | Show a saved look by its one-based position in `closet_saved`. Add the page offset to the position within the page. |
 | `closet_options` | Read base versions, dye channels and 12 groups per page. Supply a board and choice to inspect overrides. |

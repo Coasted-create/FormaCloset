@@ -15,6 +15,7 @@ internal static class OutfitMixer
     internal static Ensemble[] Make(ClothingIndex index, StylePreferences p, int locks, IReadOnlyList<Pick> anchors,
         string brief, int count, int seed, bool colors = false, StylistIntent? intent = null)
     {
+        count=Math.Clamp(count,1,OutfitDesk.MaxSuggestions);
         intent ??= new();
         if (!intent.Valid || anchors.Any(a=>a.Slot==intent.Slot))return [];
         if (anchors.Count > 0 && index.Validate(anchors, p, locks) != null) return [];
@@ -45,7 +46,7 @@ internal static class OutfitMixer
             var pinned=anchors.Select(p=>index.ByKey[p.Key]).ToArray();
             return pool.Where(g=>g.Fits(intent.Slot) && pinned.All(a=>a.Family!=g.Family))
                 .OrderByDescending(g=>baseScore[g.Key]+Palette(g,pinned)+random.NextDouble()*3)
-                .DistinctBy(g=>g.Family).Take(Math.Clamp(count,1,3))
+                .DistinctBy(g=>g.Family).Take(count)
                 .Select(g=>new Ensemble(Words.Plain(g.Name,60),Slots.Label(intent.Slot)+" · "+
                     string.Join(" · ",new[]{intent.Occasion,intent.Aesthetic,g.Kind}.Where(t=>t!="").Select(StylistIntent.Label)),
                     anchors.Append(new Pick(g.Key,intent.Slot)).OrderBy(t=>t.Slot).ToArray())).ToArray();
@@ -53,7 +54,7 @@ internal static class OutfitMixer
         var used = new HashSet<PartKey>();
         var looks = new List<Ensemble>();
         bool de = Loc.Language == "de";
-        for (int attempt = 0; attempt < Math.Clamp(count, 1, 3) * 2 && looks.Count < count; ++attempt)
+        for (int attempt = 0; attempt < count * 2 && looks.Count < count; ++attempt)
         {
             var chosen = new List<Pick>(anchors);
             var items = chosen.Select(t => index.ByKey[t.Key]).ToList();

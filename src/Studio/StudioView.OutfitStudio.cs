@@ -166,6 +166,8 @@ internal sealed partial class StudioView
             if (ActionButton("chooseIdeas","Stylist",Fa.WandMagicSparkles)) Navigate(Section.Stylist);
             return;
         }
+        int start=SuggestionPage(looks.Length);
+        var page=looks.Length<=3?looks:looks[start..Math.Min(looks.Length,start+3)];
         var index = Math.Clamp(_desk.Selected,0,looks.Length-1);
         var selected = looks[index];
         var effective = ReferenceEquals(selected,_desk.Preview) ? _desk.PreviewSettings! : selected;
@@ -176,10 +178,10 @@ internal sealed partial class StudioView
         }
         if (looks.Length>1)
         {
-            var width = (Width-(looks.Length-1)*Spacing)/looks.Length;
-            for (var i=0;i<looks.Length;++i)
+            var width = (Width-(page.Length-1)*Spacing)/page.Length;
+            for (var i=start;i<start+page.Length;++i)
             {
-                if (i>0) ImGui.SameLine();
+                if (i>start) ImGui.SameLine();
                 var text = $"{(char)('A'+i)}  ·  " + looks[i].Title;
                 if (Button(Short(text,width-24*S),new(width,ImGui.GetFrameHeight()+5*S),i==index?Kind.Primary:Kind.Secondary,
                     Fa.None,true,"##chooseLook"+i)) _desk.Select(i);
@@ -207,7 +209,7 @@ internal sealed partial class StudioView
         ShapePicker(effective);
         FitEditor(effective);
         CompareShots();
-        var shown = _single ? [selected] : looks;
+        var shown = _single ? [selected] : page;
         var col = (Width - (shown.Length-1)*Spacing) / shown.Length;
         var order = new int[] {1,3,4,0,2,5,6,7,8,9};
         var artH = Math.Min(400*S,Math.Max(col*.86f,182*S))*_studioScale;
@@ -227,7 +229,7 @@ internal sealed partial class StudioView
                 if (part != null)
                 {
                     if (ImGui.IsItemVisible()) Artwork(pick.Key,at,at+new Vector2(col,artH),8*S);
-                    if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _desk.Select(_single ? index : i);
+                    if (ImGui.IsItemClicked(ImGuiMouseButton.Left)) _desk.Select(_single ? index : start+i);
                     if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
                     { Navigate(Section.Wardrobe); _details=part.Id; _labels=part.Label(Prefs); }
                     Hint(part.Name + " · " + T("Right-click for options","Rechtsklick für Optionen"));

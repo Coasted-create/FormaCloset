@@ -43,7 +43,7 @@ internal sealed record StylistIntent(string Occasion="",string Aesthetic="",int 
 internal sealed partial class OutfitDesk
 {
     internal StylistIntent Intent {get;set;}=new();
-    internal Ensemble[] Ideas(string query,int seed,bool visuals,StylistIntent intent,Garment? anchor=null)
+    internal Ensemble[] Ideas(string query,int seed,bool visuals,StylistIntent intent,Garment? anchor=null,int count=3)
     {
         if(!intent.Valid)return [];
         var picks=Draft.ToList();
@@ -53,7 +53,7 @@ internal sealed partial class OutfitDesk
             if(free<0)return [];
             picks.Add(new(anchor.Key,free));
         }
-        var looks=OutfitMixer.Make(Index,Preferences,Locks,picks,query,3,seed,visuals,intent);
+        var looks=OutfitMixer.Make(Index,Preferences,Locks,picks,query,count,seed,visuals,intent);
         return looks.Select(look=>
         {
             // Carry forward explicit anchor choices without giving a local shape

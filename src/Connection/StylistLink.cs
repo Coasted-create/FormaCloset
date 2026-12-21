@@ -260,7 +260,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
                     id = Index.ByKey[w.Key!.Value].Id, locked = _desk.IsLocked(w.Slot),
                     photo = AllowPhotos && _desk.Room.Photo(w.Key!.Value) != null }).ToArray() : [],
             shelves = eligible.GroupBy(g => g.Shelf).Take(100).Select(g => new { id = g.Key, name = g.First().ShelfName, count = g.Count() }),
-            board = CurrentBoard ? _desk.BoardId : 0, choices = CurrentBoard ? _desk.Board.Length : 0, proposals
+            maxSuggestions=OutfitDesk.MaxSuggestions, board = CurrentBoard ? _desk.BoardId : 0, choices = CurrentBoard ? _desk.Board.Length : 0, proposals
         });
     }
 
@@ -316,7 +316,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
 
     private string Ideas(JsonElement a)
     {
-        Only(a,"session","revision","query","seed","occasion","aesthetic","slot","anchor");
+        Only(a,"session","revision","query","seed","occasion","aesthetic","slot","anchor","count");
         var selected=_desk.Intent;
         var slot=Read(a,"slot",16,selected.Slot<0?"":Slots.Names[selected.Slot]);
         var intent=new StylistIntent(Read(a,"occasion",20,selected.Occasion),Read(a,"aesthetic",20,selected.Aesthetic),Slots.Of(slot));
@@ -324,7 +324,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         var id=Read(a,"anchor",32,"");
         Garment? anchor=null;
         if(id!="" && (!Index.ById.TryGetValue(id,out anchor) || !Allowed(anchor)))return Bad("unavailable_item");
-        var suggestions = _desk.Ideas(Read(a,"query",120,""),Int(a,"seed",0,999999,0),AllowPhotos,intent,anchor);
+        var suggestions = _desk.Ideas(Read(a,"query",120,""),Int(a,"seed",0,999999,0),AllowPhotos,intent,anchor,Int(a,"count",1,OutfitDesk.MaxSuggestions,3));
         return Json(new { ok = true, revision = _desk.Revision, outfits = suggestions.Select(Look) });
     }
 
@@ -341,7 +341,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
     {
         Only(a,"session","revision","outfits");
         var looks = new List<Ensemble>();
-        foreach (var look in ArrayOf(a,"outfits",3))
+        foreach (var look in ArrayOf(a,"outfits",OutfitDesk.MaxSuggestions))
         {
             Only(look,"title","reason","items","shape","shapeRevision","fit","angle");
             var picks = new List<Pick>();
@@ -368,7 +368,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         Only(a,"session","revision","board","choice");
         if (!AllowPreview) return Bad("preview_disabled");
         if (!CurrentBoard || _desk.BoardId != Int(a,"board",1,int.MaxValue)) return Bad("stale_board");
-        int idx = Int(a,"choice",1,3)-1;
+        int idx = Int(a,"choice",1,OutfitDesk.MaxSuggestions)-1;
         if (idx >= _desk.Board.Length) return Bad("invalid_choice");
         if (_desk.Board[idx].Fit!=default && !CanFit)return Bad("fit_disabled");
         if(!AllowPriority && _desk.Board[idx].Priorities.Count>0)return Bad("priority_disabled");

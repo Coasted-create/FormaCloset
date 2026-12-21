@@ -248,9 +248,11 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
         Changed();
     }
 
+    internal const int MaxSuggestions=15;
+    internal int MixCount=3;
     internal string? Present(Ensemble[] looks, Origin origin,bool useDefaults=true)
     {
-        if (looks.Length is < 1 or > 3) return Problem("no_combinations");
+        if (looks.Length is < 1 or > MaxSuggestions) return Problem("no_combinations");
         foreach (var look in looks)
         {
             if (Index.Validate(look.Pieces, Preferences, Locks, origin is Origin.Assistant or Origin.Local) is { } why) return Problem(why);
@@ -272,7 +274,7 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
         return null;
     }
 
-    internal string? Shuffle(string terms, Garment? anchor=null) => Present(Ideas(terms,Random.Shared.Next(),true,Intent,anchor),Origin.Local);
+    internal string? Shuffle(string terms, Garment? anchor=null) => Present(Ideas(terms,Random.Shared.Next(),true,Intent,anchor,MixCount),Origin.Local);
 
     internal void Select(int index)
     {

@@ -7,7 +7,7 @@ namespace FormaCloset.Connection;
 /// <summary>One local client, one UTF-8 line, one frame-thread callback. The listener never accesses game services.</summary>
 internal sealed class PreviewPipe : IDisposable
 {
-    private const int RequestLimit = 16_384, ReplyLimit = 1536 * 1024, TimeoutMs = 3000;
+    private const int RequestLimit = 65_536, ReplyLimit = 1536 * 1024, TimeoutMs = 3000;
     private static readonly UTF8Encoding Utf8 = new(false, true);
     private static string Error(string code) => "{\"ok\":false,\"error\":\"" + code + "\"}";
 

@@ -9,7 +9,7 @@ $ErrorActionPreference = 'Stop'
 $WarningPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
 $client = Join-Path $PSScriptRoot 'ClosetChat.ps1'
-$serverInfo = @{ name = 'forma_closet'; version = '2.9.0' }
+$serverInfo = @{ name = 'forma_closet'; version = '2.9.1' }
 $capabilities = @{ tools = @{} }
 $modernVersion = '2026-07-28'
 $legacyVersions = @('2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05')
@@ -55,7 +55,7 @@ $change = @{type='object';additionalProperties=$false; required=@('slot'); prope
     options=@{type='array';minItems=1;maxItems=32;items=$option}
     dyes=@{type='object';additionalProperties=$false;required=@('first');properties=@{first=$stain;second=$stain}}
 }}
-$boardChoice = @{ board=@{type='integer';minimum=1;maximum=2147483647};choice=@{type='integer';minimum=1;maximum=3} }
+$boardChoice = @{ board=@{type='integer';minimum=1;maximum=2147483647};choice=@{type='integer';minimum=1;maximum=15} }
 function New-ClosetVectorSchema([int] $limit, [string] $description) {
     return @{ type = 'array'; description = $description; minItems = 3; maxItems = 3
         items = @{ type = 'number'; minimum = -$limit; maximum = $limit } }
@@ -107,11 +107,11 @@ $tools = @(
         fit=$fit;angle=$lookAngle;view=$editorId;observation=@{type='string';minLength=1;maxLength=200}
         shape=@{type='string';pattern='^(none|[0-9a-f]{32})$'}; shapeRevision=@{type='integer';minimum=1;maximum=2147483647}
     }) ($required + @('board','choice'))
-    New-ClosetTool 'closet_ideas' 'Find up to three candidate combinations using tags, set membership and preferences. Choose an occasion or aesthetic, set slot for one new garment, or supply an anchor item ID. Vary seed for alternatives. Does not display or equip anything.' ($guard + @{
+    New-ClosetTool 'closet_ideas' 'Find up to 15 candidate combinations (count defaults to 3) using tags, set membership and preferences. Choose an occasion or aesthetic, set slot for one new garment, or supply an anchor item ID. Vary seed for alternatives. Does not display or equip anything.' ($guard + @{
         query=$textQuery; seed=@{ type='integer'; minimum=0; maximum=999999 }
         occasion=@{type='string';enum=@('evening','date','club','everyday','beach','adventure','winter')}
         aesthetic=@{type='string';enum=@('elegant','cute','gothic','romantic','minimal','street','sporty')}
-        slot=$slot; anchor=$itemId
+        slot=$slot; anchor=$itemId; count=@{type='integer'; minimum=1; maximum=15}
     }) $required
     New-ClosetTool 'closet_view' 'One JPEG crop on request. Default scope body requires characterViews. Face requires faceViews. Optional face detail requires features. Current leaves camera in place. Other angles require angles or faceAngles. Face supports front, frontleft, frontright, left, right. Wait for redraw before viewing.' ($guard + @{
         scope=@{type='string';enum=@('body','face')}
@@ -132,11 +132,11 @@ $tools = @(
     New-ClosetTool 'closet_saved' 'Read ten eligible clothing outfits saved in Forma Closet. Only unlocked, available combinations are included.' ($guard + @{
         offset=@{ type='integer'; minimum=0; maximum=250 }
     }) $required
-    New-ClosetTool 'closet_propose' 'Send one to three distinct named outfits to the Stylist tab for review. Include every draft pick and use unique slots. Optionally pair each choice with a saved Forma shape and shapeRevision, preferred angle and temporary fit. Unspecified slots stay as worn. Does not equip or save. Returns board ID and new revision.' ($guard + @{
-        outfits=@{ type='array'; minItems=1; maxItems=3; items=$look }
+    New-ClosetTool 'closet_propose' 'Send one to 15 distinct named outfits in one batch to the Stylist tab for review. Include every draft pick and use unique slots. Optionally pair each choice with a saved Forma shape and shapeRevision, preferred angle and temporary fit. Unspecified slots stay as worn. Does not equip or save. Returns board ID and new revision.' ($guard + @{
+        outfits=@{ type='array'; minItems=1; maxItems=15; items=$look }
     }) ($required + 'outfits')
-    New-ClosetTool 'closet_preview' 'Only on user request and with temporary previews enabled. Try on choice 1, 2 or 3 from the active assistant board. Check status after. The player alone can Keep in the plugin.' ($guard + @{
-        choice=@{ type='integer'; minimum=1; maximum=3 }; board=@{ type='integer'; minimum=1; maximum=2147483647 }
+    New-ClosetTool 'closet_preview' 'Only on user request and with temporary previews enabled. Try on choice 1 through 15 from the active assistant board. Check status after. The player alone can Keep in the plugin.' ($guard + @{
+        choice=@{ type='integer'; minimum=1; maximum=15 }; board=@{ type='integer'; minimum=1; maximum=2147483647 }
     }) ($required + @('board','choice'))
     New-ClosetTool 'closet_revert' 'End only the current assistant preview at the user request. Leaves manual previews, saved outfits and game settings alone.' $guard $required
 )
@@ -200,7 +200,7 @@ function Invoke-ClosetTool($definition, $arguments) {
             $raw = $arguments.GetRawText()
         }
         $request = '{"tool":"' + $definition.name + '","arguments":' + $raw + '}'
-        if ([Text.Encoding]::UTF8.GetByteCount($request) -gt 16384) { throw 'Request too large.' }
+        if ([Text.Encoding]::UTF8.GetByteCount($request) -gt 65536) { throw 'Request too large.' }
     }
     catch { return New-ClosetText 'Invalid tool arguments. Check slots, session, revision and limits.' $true }
     try {
