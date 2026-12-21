@@ -191,6 +191,21 @@ internal static unsafe class RenderTests
                 Click(84,746);
                 LogicTests.Require(host.Previews==1 && desk.Preview==choices[1],"Preview click uses selected look");
                 Snapshot(Section.Stylist,"preview");
+                host.PrioritiesByMod[items[0].Key.Mod]=new(true,1320);
+                host.PrioritiesByMod[items[4].Key.Mod]=new(true,1580);
+                host.Missing="other_visible";
+                host.VisibleSources[1]=items[0].Key.Mod;
+                Click(808,640);
+                Snapshot(Section.Stylist,"priorities");
+                LogicTests.Require(ui.HasPriorityWindow,"Open priority manager from the rail");
+                Click(ui.PriorityOrigin.X+151,ui.PriorityOrigin.Y+507);
+                LogicTests.Require(desk.PreviewSettings?.Priorities.GetValueOrDefault(items[8].Key.Mod)?.Mode=="auto" &&
+                    host.Keeps==0 && host.Previews==2,"A priority edit refreshes the preview without a Keep");
+                ui.ClosePriorities();
+                host.PrioritiesByMod.Clear();
+                host.Missing=null;
+                host.VisibleSources.Clear();
+                Frame();
                 Click(884,745);
                 LogicTests.Require(host.Keeps==0,"Confirm Keep is a separate action");
                 Snapshot(Section.Stylist,"confirm");
@@ -249,6 +264,19 @@ internal static unsafe class RenderTests
                 Frame(1008,842);
                 Thread.Sleep(150);
                 Snapshot(Section.Settings,"setup",1008,842);
+                ui.OpenPriorities(1);
+                Snapshot(Section.Settings,"priority-defaults");
+                ui.OpenPriorities(2);
+                host.Range=new(Guid.NewGuid(),"fixture",1000,1999,0,desk.Index,
+                    [new("example","Angel Skirt","stable",1870,1000)],0,0);
+                Snapshot(Section.Settings,"priority-normalize");
+                Click(ui.PriorityOrigin.X+265,ui.PriorityOrigin.Y+181);
+                LogicTests.Require(ui.ReviewingPriorities,"Review opens a plan without applying");
+                Snapshot(Section.Settings,"priority-review");
+                Snapshot(Section.Settings,"priority-small",720,540);
+                LogicTests.Require(ui.PriorityWindowFits && ui.ReviewingPriorities,"The review remains in view after resizing");
+                ui.ClosePriorities();
+                host.Range=null;
                 Snapshot(Section.Wardrobe,"small",720,540);
 
                 // Render a paired Studio with no connected chat. Use the same

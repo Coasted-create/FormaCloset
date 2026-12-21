@@ -14,7 +14,7 @@ const executablePath = [process.env.EDGE_PATH, process.env['ProgramFiles(x86)']+
   page.on('pageerror',e=>errors.push(String(e)));
   await page.goto(pathToFileURL(filename).href);
   await page.locator('#steps button').first().waitFor({timeout:4000});
-  assert.equal(await page.locator('#steps button').count(),16);
+  assert.equal(await page.locator('#steps button').count(),19);
   const check=async(i)=>{
     const state=await page.evaluate(async()=>{
        const image = document.querySelector('#screen');
@@ -45,18 +45,24 @@ const executablePath = [process.env.EDGE_PATH, process.env['ProgramFiles(x86)']+
   await check(8);
   await page.locator('button[title="Show Try on"]').click();
   await check(9);
+  for (const [label,number] of [['Priorities',17],['Protection',18],['Normalize',19]]) {
+    await page.locator('button[title="Show '+label+'"]').click();
+    await check(number);
+  }
+  await page.locator('#steps button').nth(8).click();
+  await check(9);
   await page.locator('button[title="Show Decision"]').click();
   await check(10);
   for(const [width,height] of [[1440,810],[390,844]]){
    await page.setViewportSize({width,height});
    await page.locator('#steps button').first().click();
-   for(let i=1;i<=16;i++){
+   for(let i=1;i<=19;i++){
     await check(i);
     await page.keyboard.press('ArrowRight');
    }
    await page.locator('#language').click();
    assert.deepEqual(errors,[]);
   }
-  console.log('PASS offline tour, 32 language views, mobile, desktop, color search, choice B and Keep review');
+  console.log('PASS offline tour, 38 language views, priorities, protection, normalization, mobile, desktop, color search, choice B and Keep review');
  } finally {await browser.close();}
 })().catch(err=>{console.error(err);process.exitCode=1;});

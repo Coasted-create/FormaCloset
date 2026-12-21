@@ -1,4 +1,5 @@
 using Dalamud.Bindings.ImGui;
+using Fa = Dalamud.Interface.FontAwesomeIcon;
 using FormaCloset.Styling;
 using static FormaCloset.Studio.Theme;
 
@@ -45,6 +46,7 @@ internal sealed partial class StudioView
         if(active && outfit.Pieces.Any(p=>Room.Mismatch(p.Slot)!=null))
             Wrap(T("A piece may be missing. Review the suggested fixes below.","Ein Teil könnte fehlen. Prüfe unten die Korrekturvorschläge."),Warn);
         if (!ImGui.CollapsingHeader(T("Check fit and conflicts","Passform und Konflikte"))) return;
+        if(ActionButton("inspectOrder",T("Inspect mod priorities","Mod-Prioritäten prüfen"),Fa.LayerGroup,Width))OpenPriorities();
         var now=Environment.TickCount64;
         if (_inspectRevision!=_desk.Revision || _lastFitState!=_desk.ScanStatus || now>=_checkAgain || _inspected?.SameSetup(outfit)!=true)
         {

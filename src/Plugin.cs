@@ -85,6 +85,9 @@ public sealed class Plugin : IDalamudPlugin
 
         Config = pi.GetPluginConfig() as Configuration
             ?? Styling.WardrobeSeed.Create(pi.ConfigFile.DirectoryName, m => log.Warning(m));
+        Config.Studio??=new();
+        Config.Studio.Priorities??=new();
+        Config.Studio.Priorities.Repair();
         ApplyLanguage();
         pi.LanguageChanged += OnDalamudLanguageChanged;
 
@@ -107,6 +110,7 @@ public sealed class Plugin : IDalamudPlugin
             Wardrobe = wardrobe = new Wardrobe(Ipc, _game, Config, SaveConfig, log, Journal, Library.Part, Library.Mod, MyBody)
             {
                 PriorityAdvisor = AdvisePriority,
+                PriorityPinned = mod=>Config.Studio.Priorities.Protected.Contains(mod),
                 // a weapon only into a hand that holds its class (the job's)
                 WeaponCategory  = _items.WeaponCategory,
             };
@@ -382,7 +386,7 @@ public sealed class Plugin : IDalamudPlugin
                 top = s.Priority;
         }
 
-        return top == int.MinValue ? current : Math.Max(current, top + 1);
+        return top == int.MinValue ? current : Math.Max(current, top == int.MaxValue ? top : top + 1);
     }
 
     // ---- commands ----
@@ -440,6 +444,10 @@ public sealed class Plugin : IDalamudPlugin
             case "ai":
             case "stylist":
                 ShowStudio(Section.Stylist);
+                return;
+            case "priorities":
+                _window.IsOpen = _debug.IsOpen = false;
+                _studio.ShowPriorities();
                 return;
             case "setup":
                 StudioSettings();

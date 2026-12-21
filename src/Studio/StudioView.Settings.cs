@@ -48,6 +48,9 @@ internal sealed partial class StudioView
             { Prefs.OtherFits = fits; if (_desk.RemotePreview) _desk.Revert(true); _desk.Changed(true); }
             Hint(T("Fit tags are estimates. Check for clipping in-game.","Tags sind Hinweise. Prüfe die Passform im Spiel."));
             Divider();
+            _theme.HeadingText(T("Mod priorities","Mod-Prioritäten"));
+            if(ActionButton("prioritySettings",T("Rules & protection","Regeln & Schutz"),Fa.LayerGroup,Width))OpenPriorities(1);
+            Divider();
             _theme.HeadingText(T("Style memory","Stilgedächtnis"));
             var learn = Prefs.LearnStyle;
             if (ImGui.Checkbox(T("Learn from ratings and Keeps","Bewertungen und Behalten nutzen"),ref learn))
@@ -185,6 +188,11 @@ internal sealed partial class StudioView
                     "Teilt geschätzte Vorschaufarben und auf Anfrage erzeugte Kleidungsfotos. Keine Screenshots oder Titelbilder."));
                 ImGui.Checkbox(T("Allow temporary try-ons","Anprobieren erlauben"),ref preview);
                 link.Permissions(photos,preview);
+                bool suggestOrder=link.AllowPriority;
+                if(ImGui.Checkbox(T("Allow priority suggestions","Prioritätsvorschläge erlauben"),ref suggestOrder))
+                    link.PriorityPermission(suggestOrder);
+                Hint(T("Shares clothing priorities and anonymous overlaps for proposals. The assistant can suggest automatic, foreground or background. Only you can save or apply permanent changes.",
+                    "Teilt Kleidungsprioritäten und anonyme Konflikte für Vorschläge. Der Assistent kann Automatik, Vorder- oder Hintergrund vorschlagen. Nur du kannst dauerhaft speichern oder anwenden."));
                 if(preview)
                 {
                     int limit=link.ReviewLimit;

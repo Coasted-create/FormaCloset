@@ -42,7 +42,7 @@ const steps = [
  ['wardrobe','Wardrobe','Build around a favorite.','Browse by garment, maker or slot. The three checked pieces form a draft. The gold lock keeps the necklace you already wear.','Open Color or select the sweater here. In game, right-click a piece for details.'],
  ['colors','Color','Find a color in your closet.','Forma Closet estimates colors from its own garment thumbnails, even if the name says nothing about color. You can filter by 13 color families.','Choose Red to see the sweater details. In game the filter shows matching cards. Dyes, shadows and trim can change the result.'],
  ['details','Details','Teach it your style.','Give a piece your own tags, mark it as a favorite or exclude it from the stylist. You can still use excluded pieces manually.','For the next example we clear the draft and unlock the necklace so each look can be different.'],
- ['setup','Connection','Choose your chat.','Run /formacloset setup, choose Codex or Claude and follow the setup prompts. Enable stylist for this session. Keep the window open.','Start with suggestions only. Photos, temporary try-ons, linked shapes, character views and shape editing each have separate permissions.'],
+ ['setup','Connection','Choose your chat.','Run /formacloset setup, choose Codex or Claude and follow the setup prompts. Enable stylist for this session. Keep the window open.','Start with suggestions only. Priority suggestions, photos, temporary try-ons, linked shapes, character views and shape editing each have separate permissions.'],
  ['ask','Your request','Ask in your own words.','In the connected chat, try “Use Forma Closet to pick three looks from my wardrobe. Give me something festive, an evening outfit and a casual weekend look.”','You can also use Mix outfits to get suggestions locally without a chat.'],
  ['stylist','Option A','Compare three looks.','A pairs a bright sweater with a pale skirt and tall boots. The panel on the right lists every change. Choosing a card leaves your character as she is.','Pick B or C in the screenshot. In this tour the cards show example replies.'],
  ['choice-c','Option C','See the alternative.','A hoodie, skirt and sneakers take the outfit in a more casual direction. You could ask the stylist to keep the hoodie and replace the shoes.','Select the middle card to inspect the evening outfit.'],
@@ -54,7 +54,10 @@ const steps = [
  ['compare','Studio','Compare by slot.','Use the three buttons to switch looks. Enlarge one or filter to a single slot. The gallery starts with garment thumbnails. A try-on shows the real fit.','Right-click a piece to inspect mod options. For a new color scheme, try a look on and expand Dye designer.'],
  ['mod-options','Options','Make a mod work.','Here the ribbon has two toggles and a design choice. Some mods also need a specific base item. Pick the version used by the mod before adjusting dyes.','Click Chains. A change to this group applies to all pieces from this mod in the preview.'],
  ['toggle-on','Toggles','Keep the settings you like.','Both toggles are on. Reset restores one group. Save includes custom settings in your outfit. Keep requires a separate confirmation.','Use /forma closet if you also want a saved character shape. You can use clothing on its own.'],
- ['paired','Complete look','Compare the looks on your character.','Select a saved Forma revision in Studio, try the outfit on and pin the view after each redraw. This offline example substitutes garment thumbnails for live views.','Enable body views in Forma for live comparisons. Up to three pictures stay in memory and disappear when you close Closet. Manual pins work without a connected chat.']
+ ['paired','Complete look','Compare the looks on your character.','Select a saved Forma revision in Studio, try the outfit on and pin the view after each redraw. This offline example substitutes garment thumbnails for live views.','Enable body views in Forma for live comparisons. Up to three pictures stay in memory and disappear when you close Closet. Manual pins work without a connected chat.'],
+ ['priorities','Priorities','Find the visible mod.','Open Priorities in your outfit panel. Here Closet planned the coat above two other tops, yet the sweater is visible. Check the base item and toggles. A larger number alone cannot fix every conflict.','Apply to outfit edits the draft or try-on. Save records the rule. Keep is the separate collection confirmation.'],
+ ['priority-defaults','Protection','Protect an important priority.','Choose the automatic range and search for a garment. A protected mod keeps its priority even if an outfit specifies a different value. Body, skin, hair and mixed mods are already excluded.','Use a slot lock if you also want to keep wearing an item. End your try-on before changing defaults.'],
+ ['priority-review','Normalize','Review the numbers first.','Normalize can move eligible values down without changing their order. Here the skirt would move from 1870 to 1000. Externally edited, protected and inherited values stay untouched.','Apply changes writes only the listed priorities. Undo in the footer restores the previous values. The tour never applies a change.']
 ];
 const el = id => document.getElementById(id);
 let lang = 'en', page = 0;
@@ -62,9 +65,9 @@ const clicks = [
  [[330,182,134,30,1],[24,219,151,212,2]],[[406,388,196,25,2],[406,237,196,25,0]],
  [[24,145,106,33,0],[826,48,150,35,3]],[[36,434,468,34,4]],
  [[24,407,644,40,3],[510,145,158,30,5]],
- [],[],[[24,728,142,34,8]],[[834,728,142,34,9],[176,728,142,34,7]],
+ [],[],[[24,728,142,34,8]],[[834,728,142,34,9],[176,728,142,34,7],[691,624,273,35,16]],
  [[737,694,133,44,7]],[[415,758,120,43,11],[540,758,87,43,7]],[[148,231,102,40,7]],
- [[24,242,300,222,13]], [[349,577,112,30,14]], [[24,552,56,25,13]], []
+ [[24,242,300,222,13]], [[349,577,112,30,14]], [[24,552,56,25,13]], [], [[391,134,218,34,17]], [[620,134,218,34,18]], [[161,134,218,34,16]]
 ];
 function show(n){
  page = (n+steps.length)%steps.length;
@@ -74,14 +77,14 @@ function show(n){
  el('text').textContent = body;
  el('tip').textContent = tip;
  el('next').textContent = page === steps.length-1 ? 'Back to wardrobe  ↺' : 'Next  ·  '+steps[page+1][1]+'  →';
- const w=name==='outfits'?776:name==='setup'?1024:1000, h=name==='outfits'?606:name==='setup'?858:page>=13?1056:812;
+ const w=name==='outfits'?776:name==='setup'?1024:1000, h=name==='outfits'?606:name==='setup'?858:page>=13&&page<=15?1056:812;
  el('frame').style.maxWidth='min('+w+'px, max(390px, calc((100vh - 144px) * '+w/h+')))';
  el('screen').src = screens[name+'-'+lang];
  el('screen').alt = 'Forma Closet · '+short+' ('+lang+')';
  el('spots').replaceChildren();
  const rects = [...clicks[page]];
  if(page>=5&&page<=7) [5,7,6].forEach((target,i)=>{if(page!==target)rects.push([24+219*i,215,205,225,target]);});
- if(page<9 || page>=11) [0,11,5,12,3].forEach((target,i)=>{if(page!==target)rects.push([24+(w-40)*i/5,90,(w-40)/5-10,35,target]);});
+ if(page<9 || (page>=11&&page<=15)) [0,11,5,12,3].forEach((target,i)=>{if(page!==target)rects.push([24+(w-40)*i/5,90,(w-40)/5-10,35,target]);});
  rects.forEach(([x,y,a,b,dest])=>{
    const button = document.createElement('button');
    button.className = 'spot'+(page+1===dest ? ' lead':'');

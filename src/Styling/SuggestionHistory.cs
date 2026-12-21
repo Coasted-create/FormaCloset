@@ -35,7 +35,9 @@ internal sealed class SuggestionHistory
         var added = looks.Select(l => l.Save()).ToArray();
         if(index!=null)foreach(var entry in added)entry.Describe(index);
         Entries.RemoveAll(old => added.Any(n => n.Name == old.Name && n.Pieces.Count == old.Pieces.Count
-            && n.Pieces.All(p => old.Pieces.GetValueOrDefault(p.Key) == p.Value)));
+            && n.Pieces.All(p => old.Pieces.GetValueOrDefault(p.Key) == p.Value)
+            && (old.Priorities?.Count??0)==n.Priorities.Count
+            && n.Priorities.All(r=>old.Priorities?.GetValueOrDefault(r.Key)==r.Value)));
         Entries.InsertRange(0, added);
         if (Entries.Count > Limit) Entries.RemoveRange(Limit, Entries.Count - Limit);
         Write();

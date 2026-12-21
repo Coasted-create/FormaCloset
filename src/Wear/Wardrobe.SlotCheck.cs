@@ -14,6 +14,7 @@ public sealed partial class Wardrobe
     {
         /// <summary> Slot name → the mod meant to show there. </summary>
         public required Dictionary<string, DressItem> Wanted { get; init; }
+        public bool AllowRaise { get; init; }
         public required bool Preview { get; init; }
         public required Guid Collection { get; init; }
         public DateTime Due { get; set; }
@@ -25,6 +26,7 @@ public sealed partial class Wardrobe
     // must not drop the Keep's check, which is the one that may fix something.
     private SlotCheck? _keepCheck;
     private SlotCheck? _tryCheck;
+    private readonly Dictionary<string,string> _previewSources=new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _previewVerified=new(StringComparer.OrdinalIgnoreCase);
     internal string StudioPresence(string slot)=>!_previewActive || _tryCheck!=null ? "pending" :
         _previewMismatches.GetValueOrDefault(slot) ?? (_previewVerified.Contains(slot)?"matched":"unknown");
@@ -33,9 +35,9 @@ public sealed partial class Wardrobe
         ? _previewMismatches.GetValueOrDefault(slot) : null;
 
     /// <summary> Asks for a check a moment after the game has loaded the new models. </summary>
-    private void ScheduleSlotCheck(IReadOnlyList<DressItem> items, Guid collection, bool preview)
+    private void ScheduleSlotCheck(IReadOnlyList<DressItem> items, Guid collection, bool preview,bool allowRaise=true)
     {
-        if (preview) { _previewMismatches.Clear(); _previewVerified.Clear(); }
+        if (preview) { _previewSources.Clear(); _previewMismatches.Clear(); _previewVerified.Clear(); }
         var wanted = new Dictionary<string, DressItem>(StringComparer.OrdinalIgnoreCase);
         // the later item is the one meant to show; the slot is the one the item went on (a ring mod's piece says "right
         // ring", but it may have gone on the left hand)
@@ -46,7 +48,7 @@ public sealed partial class Wardrobe
 
         var check = wanted.Count == 0
             ? null
-            : new SlotCheck { Wanted = wanted, Preview = preview, Collection = collection, Due = DateTime.UtcNow.AddSeconds(1.8) };
+            : new SlotCheck { Wanted = wanted, Preview = preview, AllowRaise=allowRaise, Collection = collection, Due = DateTime.UtcNow.AddSeconds(1.8) };
         // a Keep of take-offs only has nothing to check and leaves a pending check alone
         (_keepCheck, _tryCheck) = WearRules.NextChecks(_keepCheck, _tryCheck, check, preview);
     }
@@ -88,6 +90,7 @@ public sealed partial class Wardrobe
             // nothing drawn there yet: no verdict
             if (!truth.TryGetValue(slot, out var showing))
                 continue;
+            if(check.Preview && showing!=null)_previewSources[slot]=showing;
             if (showing is { } dir && dir.Equals(item.Mod, StringComparison.OrdinalIgnoreCase))
             {
                 if(check.Preview)_previewVerified.Add(slot);
@@ -102,8 +105,8 @@ public sealed partial class Wardrobe
                 bare.Add((slot, item));
         }
 
-        // A try only reports: it was just put on with every piece above everything else, so a redraw and a second try
-        // would show the same thing, and each redraw is a second's wait on every flip.
+        // A try only reports. A Studio Keep also honors the accepted priority
+        // numbers, even when the user explicitly chose the lower layer.
         var mayFix = !check.Preview;
 
         // the game's own item shows: the mod's item isn't on (something changed it back); put it on again, once
@@ -147,7 +150,7 @@ public sealed partial class Wardrobe
                     continue;
                 }
 
-                if (mayFix && Raise(check, wanted, otherDir))
+                if (mayFix && check.AllowRaise && PriorityPinned?.Invoke(wanted.Mod)!=true && Raise(check, wanted, otherDir))
                 {
                     changed = true;
                     if (!check.Fixed.Contains(slot))
@@ -189,11 +192,12 @@ public sealed partial class Wardrobe
         RefreshSettings(force: true);
         var above  = Effective(aboveDir) is { Enabled: true } o ? o.Priority : TopPriority();
         var mine   = Settings.TryGetValue(item.Mod, out var m) ? m.Priority : 0;
+        if(above==int.MaxValue)return false;
         var target = above + 1;
         if (check.Preview)
         {
             // temporary settings sit above everything; among them the order is what counts
-            var top      = Math.Max(_settings.TemporaryPriority, TopPriority() + 1) + 100 + check.Attempts * 10 + check.Fixed.Count;
+            var top      = (int)Math.Min(int.MaxValue,(long)WearRules.TryPriority(_settings.TemporaryPriority,TopPriority()) + 100 + check.Attempts * 10L + check.Fixed.Count);
             var settings = item.Options.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
             return _ipc.SetTemporaryMod(PlayerIndex, item.Mod, top, settings) is Ipc.PenumbraSuccess or Ipc.PenumbraNothingChanged;
         }

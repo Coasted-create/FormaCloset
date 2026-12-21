@@ -14,6 +14,7 @@ public sealed class StylePreferences
     public HashSet<string> Favorites { get; set; } = new();
     public HashSet<string> Excluded { get; set; } = new();
     public Dictionary<string, string> Labels { get; set; } = new();
+    public PrioritySettings Priorities { get; set; } = new();
     public int ReviewLimit { get; set; } = 3;
     public bool LearnSetups { get; set; } = true;
     public List<WorkingSetup> Working { get; set; } = new();
@@ -27,7 +28,9 @@ public sealed class StylePreferences
     internal bool Rename(string before,string after)
     {
         if (string.IsNullOrEmpty(before) || string.IsNullOrEmpty(after) || before == after) return false;
-        bool changed = false;
+        bool changed = Priorities.Rename(before,after);
+        foreach(var look in Saved)
+            if(look.Priorities?.Remove(before,out var rule)==true){look.Priorities.TryAdd(after,rule);changed=true;}
         foreach (var socket in Enum.GetValues<Socket>().Where(ClothingIndex.IsGear))
         {
             string oldKey = new PartKey(before,socket).ToString();
@@ -74,6 +77,7 @@ public sealed class SavedOutfit
     public Dictionary<int, string> Pieces { get; set; } = new();
     public Dictionary<int,ulong> BaseItems { get; set; } = new();
     public Dictionary<string, Dictionary<string,string[]>> Options { get; set; } = new();
+    public Dictionary<string,PriorityRule> Priorities { get; set; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<int,DyePair> Dyes { get; set; } = new();
     public string Collection { get; set; } = "";
     public LinkedShape? Shape { get; set; }
@@ -134,6 +138,7 @@ internal readonly record struct Pick(PartKey Key, int Slot);
 internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
 {
     internal Dictionary<int,ulong> BaseItems { get; init; } = new();
+    internal Dictionary<string,PriorityRule> Priorities { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     internal Dictionary<int,DyePair> Dyes { get; init; } = new();
     internal LinkedShape? Shape { get; init; }
     internal OutfitFit Fit { get; init; }
@@ -148,6 +153,7 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
     {
         if (ReferenceEquals(this,other)) return true;
         if (Pieces.Length!=other.Pieces.Length || !Pieces.All(other.Pieces.Contains) ||
+            Priorities.Count!=other.Priorities.Count || Priorities.Any(k=>other.Priorities.GetValueOrDefault(k.Key)!=k.Value) ||
             Fit!=other.Fit || Shape?.Id!=other.Shape?.Id || Shape?.Revision!=other.Shape?.Revision ||
             BaseItems.Count!=other.BaseItems.Count || Dyes.Count!=other.Dyes.Count || Options.Count!=other.Options.Count ||
             !BaseItems.All(k=>other.BaseItems.TryGetValue(k.Key,out var value) && value==k.Value) ||
@@ -179,6 +185,7 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
         return this with
         {
             Pieces=picks,
+            Priorities=Priorities.Where(k=>picks.Any(p=>p.Key.Mod==k.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase),
             BaseItems=BaseItems.Where(k=>same.Contains(k.Key)).ToDictionary(),
             Dyes=Dyes.Where(k=>same.Contains(k.Key)).ToDictionary(),
             Options=Options.Where(k=>picks.Any(p=>p.Key.Mod==k.Key)).ToDictionary()
@@ -187,6 +194,7 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
 
     internal SavedOutfit Save() => new()
     {
+        Priorities=Priorities.Where(k=>Pieces.Any(p=>p.Key.Mod==k.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase),
         Name = Title,
         Note = Reason, Shape = Shape, Collection = Collection, Angle=Angle, Fit=Fit,
         Dyes = Dyes.Where(k => Pieces.Any(p => p.Slot == k.Key)).ToDictionary(),
@@ -206,8 +214,10 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
             if (Slots.Bit(slot) == 0 || !PartKey.TryParse(text, out var key) || key.ToString() != text) return null;
             list.Add(new(key, slot));
         }
+        if(saved.Priorities is { } orders && !PriorityPlanner.ValidRules(orders,list))return null;
         return new(saved.Name ?? "", saved.Note ?? "", list.ToArray())
-            { Options = saved.Options ?? new(), BaseItems = saved.BaseItems ?? new(),
+            { Priorities=new(saved.Priorities??new(),StringComparer.OrdinalIgnoreCase),
+                Options = saved.Options ?? new(), BaseItems = saved.BaseItems ?? new(),
                 Dyes = saved.Dyes ?? new(), Shape = saved.Shape, Collection = saved.Collection ?? "",
                 Fit=saved.Fit, Angle = Lookbook.Angle(saved.Angle) ? saved.Angle : "current" };
     }

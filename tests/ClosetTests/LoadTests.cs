@@ -87,7 +87,7 @@ internal static class LoadTests
                 Require(host.Readers.Any(s=>s.StartsWith("Penumbra.")) && host.Readers.Any(s=>s.StartsWith("Glamourer.")),"Existing IPC consumers");
                 Require(!host.Readers.Any(s=>s.StartsWith("CustomizePlus.")),"No Forma dependency");
                 Require(loaded.Session.PhotoFolder==Path.Combine(host.Folder,"photos"),"Dedicated photo folder");
-                foreach (var args in new[]{"","setup","stylist","outfits","off",""})
+                foreach (var args in new[]{"","setup","stylist","outfits","priorities","off",""})
                     host.Commands["/formacloset"].Handler("/formacloset",args);
             }
             Require(host.Commands.Count==0 && host.Hooks.Count==0,"All callbacks released on unload "+string.Join(",",host.Hooks.Select(t=>t.Item1)));

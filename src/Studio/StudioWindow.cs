@@ -57,6 +57,12 @@ internal sealed class StudioWindow : Window, IDisposable
         BringToFront();
     }
 
+    internal void ShowPriorities()
+    {
+        if(!IsOpen)Show(Section.Wardrobe);
+        _view.OpenPriorities();
+    }
+
     internal void Disconnect() => _link.Stop();
     internal void RenameHistory(string before, string after) => _room.Desk.History.Rename(before, after);
 
@@ -69,7 +75,7 @@ internal sealed class StudioWindow : Window, IDisposable
             return;
         }
         _visible = true;
-        if (!_room.CheckActor()){_link.Stop();_view.CloseBook();}
+        if (!_room.CheckActor()){_link.Stop();_view.ClosePriorities();_view.CloseBook();}
         _room.Update();
         _link.Update();
         _shots.Retain(_view.PageShots.Length==0?_link.StudioViews:[.._link.StudioViews,.._view.PageShots]);
@@ -125,6 +131,7 @@ internal sealed class StudioWindow : Window, IDisposable
     private void End()
     {
         _visible = false;
+        _view.ClosePriorities();
         _view.CloseBook();
         _room.ReleaseFit();
         _link.Stop();

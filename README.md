@@ -1,4 +1,4 @@
-# Forma Closet 2.8.0
+# Forma Closet 2.9.0
 
 An independent Dalamud development plugin based on Mod Closet 2 v0.8.1.0, with Forma's dark interface, a clothing picker and an optional stylist for Codex and Claude. English and German are available in Settings. Forma Closet has its own command, configuration, working directory and Penumbra temporary-settings key. You can keep Forma and Mod Closet 2 installed.
 
@@ -12,7 +12,30 @@ https://raw.githubusercontent.com/Coasted-create/FormaPlugins/main/repo.json
 
 Open `/xlplugins`, search for **Forma Closet**, install it and run `/formacloset`. Right-click the installed plugin and select **Always auto-update** for automatic updates. Disable any development copy first. If you already added the [Forma](https://github.com/Coasted-create/Forma) feed, you can skip adding it again. The two plugins work independently.
 
-## What's new in 2.8
+## Priority manager in 2.9
+
+Open **Priorities** in the outfit panel or run `/formacloset priorities`. No setup is needed for local use. Updating the plugin does not reorganize a collection.
+
+1. Choose an outfit or build a draft. The **Outfit** tab shows each mod's current and proposed priorities. A Penumbra mod has one priority across all of its slots.
+2. Select a row to compare competing mods. A shared model set is stronger evidence than a possible slot overlap. **Try on**, wait for the redraw and check which mod actually appears. If the vanilla item is visible or a lower-priority mod appears, check the base item, option groups and variant first. Changing priority cannot activate a missing file.
+3. Pick a rule and choose **Apply to outfit**. A live try-on updates temporarily. **Save** records the rules locally with the outfit. **Keep** confirms the reviewed values in the active collection. Changed priorities, locks, player or collection can require a new preview. **Revert** ends a try-on.
+4. Use **Rules & protection** to search clothing, protect a priority or save a default. Protection takes precedence over an outfit override. An override takes precedence over the mod default. **Use default** removes an outfit override.
+
+| Rule | Effect |
+| --- | --- |
+| Automatic | Aim above relevant competing clothing within the range. Preserve higher existing values. |
+| Foreground | Prefer the upper end of the range for this mod. |
+| Background | Prefer the low end, even when this lowers a previous priority. |
+| Keep current | Use the existing Penumbra value. |
+| Exact value | Use a number from −9999 to 9999, subject to protection. |
+
+The initial automatic range is **1000–1999**. Choose at least ten consecutive values between 0 and 9999. Closet stops raising at the limit and reports unresolved conflicts. A mod already above the range can retain its value. Ties and optional files need a visual check. The clothing manager excludes body, skin, hair, mixed packages and unclassified mods from its writes. Per-outfit priorities stay in local saves and history. Shared recipe codes leave priority choices to the recipient. An explicit priority lock preserves a mod's number. Use a slot lock to keep the clothing itself. The separate **More tools** workflow retains its own preview and layering behavior.
+
+**Normalize → Review changes** shows a list before anything is written. **Apply changes** lowers up to 48 eligible priorities at a time, retaining the relative order and ties in every affected slot. Only automatic numbers tracked by Closet since 2.9 on the same player, collection and unchanged mod are eligible. Manual, externally changed, inherited, protected and temporary values are skipped. A new installation may have nothing to normalize. The footer's **Undo** restores the previous numbers without changing equipment or option groups. Resolve any failed restoration before continuing.
+
+**Optional AI help** is off by default. Regenerate the assistant workspace in `/formacloset setup`, start a new client session and enable **Allow priority suggestions**. Ask the assistant to inspect a proposed outfit, identify the likely cause and suggest an order. Permanent changes require the player's own confirmation. See [the stylist guide](docs/STYLIST.md) and [test coverage](docs/TESTING.md).
+
+## Styling workflow through 2.8
 
 To try the styling workflow, start in **Wardrobe**. Choose a piece you like, add it to your draft, then use **Mix outfits** with an occasion and an aesthetic. Pick a suggestion and **Try on**. Check the visible slots after the redraw. **Revert** ends the preview. Only use **Keep** if you want to update the active collection and equipment.
 
@@ -80,7 +103,7 @@ The **Color** filter uses local estimates from the wardrobe's own JPEG thumbnail
 
 ## Ask Codex or Claude
 
-**After updating**, run setup again for the 2.8 client. A previously generated project keeps its original tool definitions. Use the new Closet project for one conversation about both character design and clothing.
+**After updating**, run setup again for the 2.9 client. A previously generated project keeps its original tool definitions. Use the new Closet project for one conversation about both character design and clothing.
 
 1. Open `/formacloset setup`. Choose **Codex**, **Claude Code** or **Claude Desktop**. PowerShell 7 runs the local bridge. Forma Closet looks for an installed or bundled copy.
 2. Use **Open Codex** or **Open Claude Code**. Review the project and allow its `forma_closet` MCP server when prompted. If opening the app fails, choose **Prepare project only**, copy the folder path, then open that project in your client. Start a chat there. A chat opened elsewhere may have a different set of tools.

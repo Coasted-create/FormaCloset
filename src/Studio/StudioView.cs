@@ -169,6 +169,7 @@ internal sealed partial class StudioView
         Footer(rowHeight);
         SavePopup();
         KeepPopup();
+        PriorityWindow();
     }
 
     private Ensemble? Active()
@@ -268,6 +269,9 @@ internal sealed partial class StudioView
                     $" · {edited.Options.Values.Sum(g => g.Count)}");
             if (_desk.PreviewSettings is { Dyes.Count: > 0 } dyed)
                 ImGui.TextColored(Gold,T("Dyed pieces","Gefärbte Teile") + " · " + dyed.Dyes.Count);
+            var order=PlanFor(_confirmKeep);
+            if(order?.Rows.Any(r=>r.Conflict || r.AtLimit)==true || _confirmKeep.Pieces.Any(p=>Room.Mismatch(p.Slot)!=null))
+                ImGui.TextColored(Gold,T("Check overlapping mods before keeping.","Prüfe Überschneidungen vor dem Behalten."));
             foreach (var pick in _confirmKeep.Pieces)
             {
                 string piece = Index.ByKey[pick.Key].Name;
@@ -276,7 +280,8 @@ internal sealed partial class StudioView
                     piece = choice.Name + "  ·  " + piece;
                 if (_desk.PreviewSettings?.Dyes.TryGetValue(pick.Slot,out var pair) == true)
                     piece += " · " + DyeLabel(pair.First) + (pair.Second == 0 ? "" : " / " + DyeLabel(pair.Second));
-                ImGui.TextColored(Muted,Short($"{Slots.Label(pick.Slot)}  ·  {piece}",360*S));
+                var values=order?.For(pick.Key.Mod) is { } row?$"{row.Before.Value} → {row.Value}  ·  ":"";
+                ImGui.TextColored(Muted,Short($"{Slots.Label(pick.Slot)}  ·  {values}{piece}",360*S));
                 Hint(piece);
             }
             if (ActionButton("confirmKeep",T("Keep outfit","Outfit behalten"),Fa.Check,0,true))
@@ -327,6 +332,10 @@ internal sealed partial class StudioView
 
     private static string Explain(string code) => code switch
     {
+        "invalid_priority" => T("Check the range, rule, slot locks and protection.","Prüfe Bereich, Regel, Sperren und Schutz."),
+        "priority_disabled" => T("Enable priority suggestions for this connection first.","Erlaube zuerst Prioritätsvorschläge für diese Verbindung."),
+        "priority_protected" => T("A protected priority takes precedence. Review priorities or try another base item.","Eine geschützte Priorität hat Vorrang. Prüfe Prioritäten oder wähle ein anderes Basisteil."),
+        "priority_changed" => T("Could not confirm all changes. Review the current priorities and Undo status.","Änderungen nicht bestätigt. Prüfe aktuelle Prioritäten und Rückgängig-Status."),
         "forma_unavailable" or "shapes_disabled" => T("Enable wardrobe access in Forma or unlink the shape.","Aktiviere die Freigabe in Forma oder löse die Verknüpfung."),
         "invalid_fit" => T("Use a fit value between −25 and 25.","Wähle Werte zwischen −25 und 25."),
         "fit_disabled" => T("Enable wardrobe access and temporary fit in Forma settings.","Erlaube Garderobenzugriff und vorübergehende Anpassungen in Forma."),

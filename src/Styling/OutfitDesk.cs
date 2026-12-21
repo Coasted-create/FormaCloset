@@ -12,6 +12,10 @@ internal interface IOutfitRoom
     void ReleaseFit() { }
     DressContext Context => default;
     string? Mismatch(int slot) => null;
+    string? Observed(int slot)=>null;
+    PriorityPlan? Priorities(PriorityInput input)=>PriorityPlanner.Build(input,_=>default);
+    PriorityBatch? ReviewRange()=>null;
+    bool Normalize(PriorityBatch batch)=>false;
     string Presence(int slot) => Mismatch(slot)??"unknown";
     Task<PoseFinding[]>? Scan(Ensemble outfit,CancellationToken token)=>null;
     bool Ready { get; }

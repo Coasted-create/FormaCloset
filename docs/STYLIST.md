@@ -31,7 +31,7 @@ Locks are enforced for all pieces a package may affect. Add a specific garment t
 
 ## One chat for character and clothing
 
-Open `/forma closet` to manage the wardrobe permission. Open `/formacloset setup` to prepare the **2.8** Closet assistant workspace. No second workspace is required for combined requests. Regenerate older workspaces to include the new tool fields.
+Open `/forma closet` to manage the wardrobe permission. Open `/formacloset setup` to prepare the **2.9** Closet assistant workspace. No second workspace is required for combined requests. Regenerate older workspaces to include the new tool fields.
 
 | Request | What to enable |
 | --- | --- |
@@ -42,6 +42,18 @@ Open `/forma closet` to manage the wardrobe permission. Open `/formacloset setup
 | “Make the previous face edit a little softer.” | End any linked try-on. Enable editing in Forma and character design in Closet. The assistant reads controls and applies a reversible layer edit. |
 
 A linked preset pauses the current draft. It never writes the preset back into Customize+. Closet's **Save** records a specific preset revision. Only a confirmed **Keep** changes the active Penumbra collection, Glamourer equipment and Forma's wear choice. Undo requires the same actor and collection, the expected shape revision and the necessary plugins. After an interrupted operation check both plugins before continuing.
+
+## Priority suggestions
+
+Run `/formacloset setup` again after updating the plugin. Reopen the generated project in Codex or Claude. Enable the stylist and **Allow priority suggestions** for the current connection. **Allow temporary try-ons** is a separate choice. No assistant permission enables a permanent Keep, a global default edit, a change to protection or normalization.
+
+> Inspect the body and feet in the second outfit. Explain any competing mods, try a different base if the vanilla item shows, and suggest an order. Leave the proposal in Closet for me to review.
+
+With `access.priorities`, call `closet_inspect` using the active board and choice. Each entry under `priorities.mods` covers one mod and its slots. The report shares the range, current and planned values of the proposed clothing, conflict flags and anonymous overlap evidence. `visibleFrom` may name a participating slot, return `external`, or be unavailable. Check the per-item `presence` after redraw. The report omits external mod identities, directories, collections and raw Penumbra settings.
+
+Use `closet_configure` with a change such as `{"slot":"body","priority":"front"}` only when `canSuggest` is true. Supported choices are `auto`, `front`, `back` and `default`. The last removes the suggested outfit override. Specify a mod only once, even when it supplies several slots. Exact and fixed priorities, slot locks and protection remain under player control. For `base_visible`, inspect the item variants and toggles. A tie or a higher number alone cannot confirm which option is enabled.
+
+A change to the assistant's active try-on counts against the live correction budget. An outfit with explicit priority rules requires priority permission for remote preview. Revoking the grant ends a remote try-on that carries explicit rules. Changing a rule yourself takes over the try-on. Disconnecting resets the permission. Previously saved outfits and local history keep their rules.
 
 ## Access and boundaries
 
@@ -69,7 +81,7 @@ A linked preset pauses the current draft. It never writes the preset back into C
 | `closet_revert` | End the current assistant preview. |
 | `closet_recall` | Show a saved look by its one-based position in `closet_saved`. Add the page offset to the position within the page. |
 | `closet_options` | Read base versions, dye channels and 12 groups per page. Supply a board and choice to inspect overrides. |
-| `closet_configure` | Replace, add or remove a slot. Set a version, groups, stains, palette, angle, shape revision or temporary fit. An active assistant try-on updates immediately. |
+| `closet_configure` | Replace, add or remove a slot. Set a version, groups, stains, palette, angle, shape revision, temporary fit or permitted relative priority. An active assistant try-on updates immediately. |
 | `closet_palette` | List actual game stains and six coordinated palettes. Filter by name or hex. |
 | `closet_inspect` | Review slot overlap, mod conflicts, body choices and observed equipment after redraw. Use `scan` once for a pose check on a settled assistant preview. Poll without it for results, corrections and `review`. |
 | `closet_shapes` | List enabled whole-character presets from Forma, up to 40 per page. |

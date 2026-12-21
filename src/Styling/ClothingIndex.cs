@@ -15,9 +15,10 @@ internal sealed class ClothingIndex
     internal readonly Dictionary<string, Garment[]> Sets;
     internal readonly Dictionary<string, (string Name, int Count)> Shelves;
 
+    internal PriorityCatalog Priorities { get; private init; }
     internal Garment[][] Duplicates { get; }
     internal ProblemItem[] Problems { get; private init; } = [];
-    internal ClothingIndex(Garment[] all)
+    internal ClothingIndex(Garment[] all,IReadOnlyList<LibMod>? packages=null)
     {
         All = all;
         Duplicates = WardrobeReview.Duplicates(all);
@@ -25,6 +26,7 @@ internal sealed class ClothingIndex
         ByKey = all.ToDictionary(g => g.Key);
         Sets = all.GroupBy(g => g.Key.Mod, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.OrdinalIgnoreCase);
+        Priorities = new(Sets,packages ?? []);
         Shelves = all.GroupBy(g => g.Shelf).OrderBy(g => g.First().ShelfName)
             .ToDictionary(g => g.Key, g => (g.First().ShelfName, g.Count()));
     }
@@ -97,8 +99,9 @@ internal sealed class ClothingIndex
                     tags, fit, slots, packageMask | slots, mod.Facts.Stamp, p.VersionCount, mod.Since));
             }
         }
-        return new ClothingIndex(list.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.SlotsMask).ToArray())
-            { Problems = WardrobeReview.Problems(mods ?? input.Select(r=>r.Part.Mod).Distinct().ToList(), input) };
+        var packages=mods ?? input.Select(r=>r.Part.Mod).Distinct().ToArray();
+        return new ClothingIndex(list.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase).ThenBy(g => g.SlotsMask).ToArray(),packages)
+            { Problems = WardrobeReview.Problems(packages, input) };
     }
 
     internal bool IsSet(Garment item) => Sets.TryGetValue(item.Key.Mod, out var set) && set.Any(g => g.Family != item.Family);

@@ -61,7 +61,7 @@ internal sealed partial class OutfitDesk
             if(_draftBase!=null)
             {
                 var prior=_draftBase.WithPieces(look.Pieces);
-                look=look with{Options=prior.Options,BaseItems=prior.BaseItems,Dyes=prior.Dyes};
+                look=look with{Priorities=prior.Priorities,Options=prior.Options,BaseItems=prior.BaseItems,Dyes=prior.Dyes};
             }
             return WithDefaults(look);
         }).Where(x=>CheckSetup(x)==null).ToArray();

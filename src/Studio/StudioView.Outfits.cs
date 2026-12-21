@@ -28,7 +28,7 @@ internal sealed partial class StudioView
         ImGui.SameLine();
         if (Button(T("Picks","Auswahl") + $"  {choices.Count}", new(chipWidth,chipHeight), _onlyPicks ? Kind.Primary : Kind.Secondary,
             Fa.None, true, "##picks")) _onlyPicks = true;
-        var h = Math.Max(115*S, Height - chipHeight - 22*S - 2*LineH);
+        var h = Math.Max(115*S, Height - 2*chipHeight - 30*S - 2*LineH);
         bool draw = ImGui.BeginChild("##clothingRows", new Vector2(0,h), false);
         try
         {
@@ -56,6 +56,7 @@ internal sealed partial class StudioView
             if (ActionButton("clearDraft", T("Clear draft","Entwurf leeren"), Fa.Times, Width, false, choices.Count > 0))
                 _desk.LoadDraft([]);
         }
+        if(ActionButton("outfitOrder",T("Priorities","Prioritäten"),Fa.LayerGroup,Width))OpenPriorities();
         Wrap(T("Lock a slot to keep what you wear.","Sperre Plätze, die bleiben sollen."), Faint);
     }
 
@@ -216,8 +217,8 @@ internal sealed partial class StudioView
         ImGui.SameLine();
         if (ActionButton("mixAgain", T("New mix","Neuer Mix"), Fa.Dice, 0, false, Room.Ready)) _desk.Shuffle(_mixTerms);
         if (_desk.Source == Origin.Assistant)
-            Wrap(T("Only Keep changes your collection. Revert or close this window to end a try-on.",
-                "Nur Behalten ändert deine Sammlung. Zurück oder Schließen beendet die Vorschau."), Faint);
+            Wrap(T("Keep applies the outfit. Revert or close this window to end a try-on.",
+                "Behalten übernimmt das Outfit. Zurück oder Schließen beendet die Vorschau."), Faint);
     }
 
     private static string Starter() => T(

@@ -23,6 +23,7 @@ internal sealed partial class StylistLink
             if(_desk.ScanStatus!="checking" && !_desk.StartScan(AllowShapes && Forma.Shapes))return Bad("fit_unavailable");
         }
         return Json(new { ok=true, revision=_desk.Revision, busy=_desk.Room.Busy, trying,
+            priorities=PriorityReport(look,trying),
             liveScan=trying && AllowShapes && Forma.Shapes ? _desk.ContactStatus:"idle",
             intersections=trying && AllowShapes && Forma.Shapes
                 ?_desk.Contacts.Select(c=>new {slot=Slots.Names[c.Slot],area=c.Area,crossings=c.Points}).ToArray():[],
@@ -117,10 +118,11 @@ internal sealed partial class StylistLink
         var slots = old.Pieces.ToDictionary(p=>p.Slot);
         var changed = new HashSet<int>();
         var optionKeys = new HashSet<(string,int)>();
+        var priorityKeys=new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (a.TryGetProperty("changes",out _))
         foreach (var row in ArrayOf(a,"changes",10))
         {
-            Only(row,"slot","id","remove","version","options","dyes");
+            Only(row,"slot","id","remove","version","options","dyes","priority");
             var slot = Slots.Of(Read(row,"slot",16));
             if (slot < 0 || !changed.Add(slot)) return Bad("invalid_slot");
             if (Flag(row,"remove"))
@@ -143,6 +145,16 @@ internal sealed partial class StylistLink
                 }
             }
             if (!slots.TryGetValue(slot,out var piece)) return Bad("invalid_slot");
+            if(row.TryGetProperty("priority",out _))
+            {
+                if(!AllowPriority)return Bad("priority_disabled");
+                string mod=piece.Key.Mod;
+                if(!MaySuggestPriority(old,mod))return Bad("priority_protected");
+                string mode=Read(row,"priority",12);
+                if(mode is not ("auto" or "front" or "back" or "default") || !priorityKeys.Add(mod))
+                    return Bad("invalid_priority");
+                next=next.WithPriority(mod,mode=="default"?null:new PriorityRule(mode));
+            }
             if (row.TryGetProperty("version",out _))
             {
                 var version = Int(row,"version",0,256);
@@ -178,7 +190,14 @@ internal sealed partial class StylistLink
             }
         }
         next = next with { Pieces = slots.Values.OrderBy(p=>p.Slot).ToArray(),
+            Priorities=next.Priorities.Where(o=>slots.Values.Any(p=>p.Key.Mod==o.Key)).ToDictionary(StringComparer.OrdinalIgnoreCase),
             Options = next.Options.Where(o=>slots.Values.Any(p=>p.Key.Mod==o.Key)).ToDictionary() };
+        if(priorityKeys.Count!=0)
+        {
+            var order=_desk.Room.Priorities(PriorityInput.From(_desk,next));
+            if(order==null)return Bad("invalid_priority");
+            if(order.Blocked)return Bad("priority_protected");
+        }
         if (a.TryGetProperty("palette",out _))
         {
             var palette = Read(a,"palette",24);

@@ -57,7 +57,7 @@ public sealed class Journal
                 : new ModSettingState { ModDirectory = dir, HasOwn = false }).ToList();
 
     /// <summary> Starts a step: saved to disk before anything is changed. </summary>
-    public JournalEntry Begin(Guid id, string description, Guid collection, string owner, List<ModSettingState> before, string? lookBefore, IEnumerable<string> wornDirectories, bool equipmentOnly = false)
+    public JournalEntry Begin(Guid id, string description, Guid collection, string owner, List<ModSettingState> before, string? lookBefore, IEnumerable<string> wornDirectories, bool equipmentOnly = false, List<ModSettingState>? plannedOrder=null)
     {
         var entry = new JournalEntry
         {
@@ -68,6 +68,8 @@ public sealed class Journal
             Before      = before,
             LookBefore  = lookBefore,
             EquipmentOnly = equipmentOnly,
+            PriorityOnly = plannedOrder!=null,
+            After = plannedOrder??[],
             WornBefore  = wornDirectories.Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(d => d, d => _worn.TryGetValue(d, out var r) ? Clone(r) : null),
         };
@@ -103,6 +105,7 @@ public sealed class Journal
     internal Connection.FormaBridge? Forma { get; set; }
     public int Undo(JournalEntry entry)
     {
+        if(entry.PriorityOnly)return UndoPriorities(entry,entry.Before.Select(x=>x.ModDirectory))?0:1;
         if (entry.ShapeAfter!=null && (entry.Owner!=_playerKey() || Forma?.Undo(entry,true)!=true)) return 1;
         var problems = Apply(entry, entry.Before, entry.LookBefore, entry.WornBefore);
         if (problems==0 && entry.ShapeAfter!=null && Forma?.Undo(entry,false)!=true) ++problems;
@@ -111,6 +114,36 @@ public sealed class Journal
         entry.Committed = true;
         Save();
         return problems;
+    }
+
+    internal bool UndoPriorities(JournalEntry entry,IEnumerable<string> changed)
+    {
+        if(!entry.PriorityOnly || entry.Owner!=_playerKey() || _ipc.CollectionForObject(0)!=entry.Collection)return false;
+        var pending=changed.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var failed=new List<ModSettingState>();
+        foreach(var before in entry.Before.Where(s=>pending.Contains(s.ModDirectory)))
+        {
+            if(!before.HasOwn || _ipc.TrySetPriority(entry.Collection,before.ModDirectory,before.Priority)
+                is not (Ipc.PenumbraSuccess or Ipc.PenumbraNothingChanged))
+            {
+                failed.Add(before);
+                continue;
+            }
+            if(_worn.TryGetValue(before.ModDirectory,out var record))
+                record.ManagedPriority=entry.WornBefore.GetValueOrDefault(before.ModDirectory)?.ManagedPriority;
+        }
+        if(failed.Count>0)
+        {
+            entry.Before=failed;
+            entry.After=failed.Select(s=>new ModSettingState{ModDirectory=s.ModDirectory,HasOwn=true,Enabled=true,
+                Priority=_worn.GetValueOrDefault(s.ModDirectory)?.ManagedPriority??s.Priority}).ToList();
+        }
+        entry.Undone=failed.Count==0;
+        entry.Committed=true;
+        Save();
+        _saveConfig();
+        if(pending.Count>0)_redraw();
+        return entry.Undone;
     }
 
     private int Apply(JournalEntry entry, List<ModSettingState> states, string? look, Dictionary<string, WornRecord?> worn)

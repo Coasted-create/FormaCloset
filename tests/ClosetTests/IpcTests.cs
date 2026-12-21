@@ -19,6 +19,7 @@ internal static class IpcTests
         var host=new LoadTests.Host(folder){Actor="Original"};
         var collection=Guid.NewGuid();
         var temporary=new HashSet<string>();
+        var temporaryOrders=new Dictionary<string,int>();
         var equipment=new List<byte>();
         var itemIds=new List<ulong>();
         var stains=new List<byte[]>();
@@ -44,6 +45,7 @@ internal static class IpcTests
                     invalidActor |= a[0] is not 0;
                     badKey |= a[5] is not Ipc.PenumbraKey || a[4] is not "Forma Closet";
                     if(failure=="temp" && a[1] is "boots") return 2;
+                    temporaryOrders[(string)a[1]!]=(int)((System.Runtime.CompilerServices.ITuple)a[3]!)[2]!;
                     temporary.Add((string)a[1]!);
                     return 0;
                 case "Penumbra.RemoveTemporaryModSettings.V5":
@@ -66,12 +68,21 @@ internal static class IpcTests
                     var mod=(string)a[1]!;
                     writes.Add(mod);
                     if((failure=="commit" || failure=="restore") && mod=="boots") return 2;
-                    changes[mod]=((bool)a[3]!,0,new(),false,false);
+                    var prior=changes.GetValueOrDefault(mod);
+                    changes[mod]=((bool)a[3]!,prior.Item2,prior.Item3??new(),false,false);
                     return 0;
                 case "Penumbra.TryInheritMod.V5":
                     if(failure=="restore" && a[1] is "shirt") return 2;
                     changes.Remove((string)a[1]!); return 0;
                 case "Penumbra.TrySetModPriority.V5":
+                    var key=(string)a[1]!;
+                    var number=(int)a[3]!;
+                    if((failure=="priority" && key=="boots") ||
+                        (failure is "second-order" or "retry-order" && key=="shirt" && number==1000) ||
+                        failure=="retry-order" && key=="boots" && number==1500)return 2;
+                    var state=changes.GetValueOrDefault(key);
+                    changes[key]=(state.Item1,number,state.Item3??new(),false,false);
+                    return 0;
                 case "Penumbra.TrySetModSettings.V5": return 0;
                 default: unsupported=true; throw new InvalidDataException(channel);
             }
@@ -84,11 +95,12 @@ internal static class IpcTests
         var journal=new Journal(ipc,settings.Worn,()=>{},game.PlayerKey,()=>{},log,folder);
         var shirt=Part("shirt",Socket.Body,Pieces.Top,"sweater",
             items:[new(10398,"Spotted Spencer",131306),new(9283,"Best Man's Jacket",65770)],
-            source:new(){TargetModels=[(Socket.Body,65770)],DefaultSockets=new HashSet<Socket>{Socket.Body}});
+            source:new(){Stamp="stamp",TargetModels=[(Socket.Body,65770)],DefaultSockets=new HashSet<Socket>{Socket.Body}});
         var boots=Part("boots",Socket.Feet,Pieces.Shoes,"boots");
         var parts=new[]{shirt,boots};
         using var wardrobe=new Wardrobe(ipc,game,settings,()=>{},log,journal,
-            key=>parts.FirstOrDefault(p=>p.Key==key),mod=>parts.FirstOrDefault(p=>p.Key.Mod==mod)?.Mod,()=>"");
+            key=>parts.FirstOrDefault(p=>p.Key==key),mod=>parts.FirstOrDefault(p=>p.Key.Mod==mod)?.Mod,()=>"")
+        {PriorityPinned=mod=>settings.Studio.Priorities.Protected.Contains(mod)};
         using var session=new ClosetSession(new FakeLibrary([shirt,boots]),wardrobe,new(),()=>{});
         game.Frame(12,0);
         session.Update();
@@ -180,6 +192,105 @@ internal static class IpcTests
         wardrobe.Undo(id);
         Frame();
         Require(changes.Count==0 && journal.NextUndo==null,"Restoration can be retried");
+        // Use the real queued Studio path, including version resolution, temporary
+        // settings, Keep confirmation, priority-only rollback and both Undo steps.
+        int lockMask=0;
+        var activeIndex=index;
+        wardrobe.CurrentIndex=()=>activeIndex;
+        wardrobe.LockedSlots=()=>lockMask;
+        var prefs=settings.Studio.Priorities;
+        var ids=new ulong[10];ids[1]=9283;ids[4]=1;
+        var modelSets=new int[10];modelSets[1]=234;
+        var order=new PriorityInput(index,look,prefs,0,modelSets){ItemIds=ids};
+        void TryPlan(PriorityInput input)
+        {
+            Frame();
+            wardrobe.PreviewStudio(requests,()=>session.StudioValid(look,index,0),input);
+            Frame();
+        }
+        TryPlan(order with {ItemIds=new ulong[10]});
+        Require(!wardrobe.Previewing && temporary.Count==0 && changes.Count==0,"Invalid base selection cannot authorize the planned values");
+        var chosen=look.WithPriority("shirt",new("exact",-22));
+        TryPlan(order with {Outfit=chosen});
+        Require(temporaryOrders["shirt"]==-22 && temporaryOrders["boots"]==1000 && wardrobe.PreviewOrder?.Rows.Length==2,
+            "Preview forwards even a negative exact priority. "+wardrobe.Message.Text);
+        id=Guid.NewGuid();
+        wardrobe.Keep(id,"Manual",requests);
+        Frame();
+        Require(wardrobe.Step(id)==StepState.Done && changes["shirt"].Item2==-22 && settings.Worn["shirt"].ManagedPriority==null,
+            "Manual priority kept without adopting it for normalization. "+wardrobe.Message.Text);
+        wardrobe.Undo(id);Frame();
+        Require(changes.Count==0 && settings.Worn.Count==0,"Manual priority Undo restores unconfigured mods");
+        TryPlan(order);
+        changes["shirt"]=(true,1850,new(),false,false);
+        id=Guid.NewGuid();wardrobe.Keep(id,"Drift",requests);Frame();
+        Require(wardrobe.Step(id)==StepState.Failed && changes.Count==1 && changes["shirt"].Item2==1850,
+            "New external priority cancels a stale Keep");
+        changes.Clear();
+        TryPlan(order);
+        lockMask=Slots.Bit(4);
+        id=Guid.NewGuid();wardrobe.Keep(id,"Locks",requests);Frame();
+        Require(wardrobe.Step(id)==StepState.Failed && changes.Count==0,"Revalidate locks on the framework step");
+        lockMask=0;
+        TryPlan(order);
+        failure="priority";
+        id=Guid.NewGuid();wardrobe.Keep(id,"Priority refused",requests);Frame();
+        Require(wardrobe.Step(id)==StepState.Failed && changes.Count==0 && settings.Worn.Count==0,"Rollback a refused priority during Keep");
+        failure="";
+        prefs.Minimum=1500;
+        TryPlan(order);
+        id=Guid.NewGuid();wardrobe.Keep(id,"Automatic",requests);Frame();Frame();
+        Require(wardrobe.Step(id)==StepState.Done && changes.Count==2 && changes.Values.All(value=>value.Item2==1500) &&
+            settings.Worn.Values.All(w=>w.ManagedPriority==1500 && w.ManagedStamp=="stamp"),"Track only confirmed automatically assigned values. "+wardrobe.Message.Text);
+        prefs.Minimum=1000;
+        var batch=wardrobe.ReviewPriorities(index,prefs,0);
+        Require(batch is {Changes.Length:2} && journal.NextUndo?.Id==id,"Dry review changes neither collection nor Undo history");
+        var count=(equipment.Count,writes.Count,flags.Count);
+        prefs.Protected.Add("boots");
+        Require(!wardrobe.Normalize(batch!,prefs) && changes.Values.All(v=>v.Item2==1500),"New protection cancels stale normalization");
+        prefs.Protected.Clear();
+        changes["shirt"]=(true,1501,new(),false,false);
+        Require(!wardrobe.Normalize(batch!,prefs) && changes["shirt"].Item2==1501,"New external edit after review is never overwritten");
+        changes["shirt"]=(true,1500,new(),false,false);
+        var original=collection;
+        collection=Guid.NewGuid();
+        Require(!wardrobe.Normalize(batch!,prefs),"Do not apply across collections");
+        collection=original;
+        activeIndex=new(index.All);
+        Require(!wardrobe.Normalize(batch!,prefs),"A replaced index requires a new review");
+        activeIndex=index;
+        failure="second-order";
+        Require(!wardrobe.Normalize(batch!,prefs) && changes.Values.All(v=>v.Item2==1500) && journal.NextUndo?.Id==id &&
+            settings.Worn.Values.All(w=>w.ManagedPriority==1500),"Failed second write reverses only the first priority");
+        failure="retry-order";
+        Require(!wardrobe.Normalize(batch!,prefs) && journal.NextUndo is {PriorityOnly:true,Before.Count:1},
+            "A refused rollback offers a priority-only retry");
+        failure="";
+        wardrobe.Undo(journal.NextUndo!.Id);Frame();Frame();
+        Require(journal.NextUndo?.Id==id && changes.Values.All(v=>v.Item2==1500),"Retry restoration succeeds");
+        Require(wardrobe.Normalize(batch!,prefs) && journal.NextUndo is {PriorityOnly:true} &&
+            changes.Values.All(v=>v.Item2==1000) && settings.Worn.Values.All(w=>w.ManagedPriority==1000),
+            "Confirmed changes are recorded and verified");
+        var priorityId=journal.NextUndo!.Id;
+        Frame();
+        host.Actor="Someone Else";
+        wardrobe.Undo(priorityId);Frame();
+        Require(journal.NextUndo?.Id==priorityId && changes["boots"].Item2==1000,"Protect Undo across players");
+        host.Actor="Original";
+        changes["boots"]=(true,1777,new(),false,false);
+        wardrobe.Undo(priorityId);Frame();
+        Require(journal.NextUndo?.Id==priorityId && changes["boots"].Item2==1777,"Refuse to erase subsequent external settings on Undo");
+        changes["boots"]=(true,1000,new(){{"Toggle",["Gold"]}},false,false);
+        prefs.Protected.Add("shirt");
+        wardrobe.Undo(priorityId);Frame();
+        Require(journal.NextUndo?.Id==priorityId && changes["shirt"].Item2==1000,"New protection blocks priority Undo");
+        prefs.Protected.Clear();
+        wardrobe.Undo(priorityId);Frame();Frame();
+        Require(journal.NextUndo?.Id==id && changes.Values.All(v=>v.Item2==1500) && changes["boots"].Item3["Toggle"].Single()=="Gold" &&
+            count==(equipment.Count,writes.Count,flags.Count),"Normalization and its Undo leave items, toggles, enabled flags and Glamourer untouched");
+        wardrobe.Undo(id);Frame();Frame();
+        Require(changes.Count==0 && journal.NextUndo==null,"Original outfit undo remains intact after priority-only steps");
+        wardrobe.CurrentIndex=null;wardrobe.LockedSlots=null;
 #if WITH_FORMA
         using (var peer=new Forma.Tests.PairedEditor(Path.Combine(root,"paired-wardrobe")))
         {

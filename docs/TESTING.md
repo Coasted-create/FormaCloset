@@ -1,4 +1,19 @@
-# Test report · Forma Closet 2.8.0
+# Test report · Forma Closet 2.9.0
+
+## Priority manager
+
+- Planning tests cover model and slot overlap, indirect conflicts in additional slots, shared packages, rule ordering, the limits of 32-bit Penumbra priorities, protection and caller-supplied values. Randomized collections verify that order and ties survive compaction. Additional tests cover mod renames, draft order, history, migration and rule removal.
+- Wardrobe tests use the production IPC adapter with simulated Penumbra and Glamourer responses. They verify matching preview and Keep values, changed base items, a stale collection, new locks and permissions, external priority edits, negative manual values, partial failure, a refused rollback, retry and priority-only Undo with unrelated toggles preserved.
+- Assistant tests use a local MCP process and named pipe. They cover permission denial, stale requests, suggestions, rejected numeric rules, protected priorities, anonymous reports and remote edits. End-to-end testing with a real game and a signed-in chat remains open.
+- Native ImGui tests exercise the priority window in English and German. Check both the planning screen and the redraw report in game. The offline test uses simulated mod ownership.
+
+### In-game priority checklist
+
+1. Run `/formacloset priorities`, choose an outfit and confirm that the displayed slots belong to the expected mods. Check a multi-slot package and a mod with more than one base item.
+2. Protect one priority and lock another slot. Try an overlapping outfit. Check that the protected number and locked slot stay unchanged and that **Revert** restores the prior appearance.
+3. Save rules, open the outfit again, check the active model after redraw and compare with Penumbra. Test **Keep** only in a collection you intend to change. Check **Undo** before trying another look.
+4. For a tracked automatic priority, review normalization and cancel first. If you choose to apply, compare the affected numbers and toggles in Penumbra and exercise the separate Undo step.
+5. Regenerate the client project and test priority suggestions with and without permission. Confirm the assistant cannot apply permanent changes.
 
 ## Changes covered in 2.1–2.8
 
@@ -31,7 +46,7 @@ Offline findings use test characters and local read-only assets. Check the drawn
 
 - The logic suite exercises style memory, missing items, duplicate warnings, collections, alternate bases, mod option persistence and shape revisions. Native ImGui tests include changes to two toggles, selecting a different base, a linked three-look comparison without a chat and compact windows. The offline tour uses fixture pictures in place of live captures.
 - Read-only game archive tests cover 125 stains and 29,058 equipment rows, including 5,894 with two dye channels and 94 with additional slot restrictions. New game versions can change these counts. Six palettes resolve against the installed game data.
-- The combined run compiles both plugin assemblies. It exercises 35 wardrobe steps with simulated services, 244 connection checks and 87 RPC calls, including a paired preset, rejected changes, cancellation, stale permissions, camera restoration, temporary image comparison, confirmed Keep and coordinated undo. The counts cover different test scopes and overlap with the single-plugin run.
+- The combined run compiles both plugin assemblies. It exercises 57 wardrobe steps with simulated services, 273 connection checks and 99 RPC calls, including a paired preset, rejected changes, cancellation, stale permissions, camera restoration, temporary image comparison, confirmed Keep and coordinated undo. The counts cover different test scopes and overlap with the single-plugin run.
 - A local wardrobe sample verified alternate base item selection and multi-group option changes. Previously saved outfits can reference pieces that are no longer available. A repair creates a new draft and keeps the original suggestion intact.
 
 ## What still needs an in-game check

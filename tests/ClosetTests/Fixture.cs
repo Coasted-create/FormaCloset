@@ -27,6 +27,12 @@ internal sealed class Room : IOutfitRoom
     public void Rescan() => Ready = false;
     public void Language(string code) => Loc.SetLanguage(code);
     public GarmentPhoto? Photo(PartKey key) => Photos.GetValueOrDefault(key);
+    internal readonly Dictionary<string,PriorityState> PrioritiesByMod=new();
+    internal readonly Dictionary<int,string> VisibleSources=new();
+    internal PriorityBatch? Range;
+    public PriorityPlan? Priorities(PriorityInput input)=>PriorityPlanner.Build(input,m=>PrioritiesByMod.GetValueOrDefault(m));
+    public string? Observed(int slot)=>VisibleSources.GetValueOrDefault(slot);
+    public PriorityBatch? ReviewRange()=>Range;
     internal string? Missing;
     public string? Mismatch(int slot)=>slot==1?Missing:null;
     internal Func<Ensemble,CancellationToken,Task<PoseFinding[]>>? CheckPoses;

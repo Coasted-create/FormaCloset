@@ -116,6 +116,11 @@ internal static class AssistantWorkspace
            assistant try-on, so ask before a live change. Check closet_inspect and wait for
            redraw. For a wrong base garment try its other version when requested.
         9. Use closet_recall to show a saved outfit, with its one-based number from closet_saved.
+           With access.priorities, inspect priorities.mods for competing models and
+           confirmed visibleFrom slots. Check versions and toggles for a base item.
+           For an order conflict, suggest priority=front, back, auto or default
+           in closet_configure once per eligible mod. Respect canSuggest, ties,
+           protected overlaps and range limits. Never assume a redraw succeeded.
            With access.shapes, closet_shapes lists names and revisions for closet_configure.
            Linking a shape changes the whole preview while the original editor draft is preserved.
         10. Only on request and with access.characterViews, use closet_view for one equipped

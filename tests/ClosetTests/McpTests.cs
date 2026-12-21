@@ -147,6 +147,33 @@ internal static class McpTests
             Require(desk.Board.Length==2 && !host.Trying && host.Keeps==0,"Real stdin to proposal");
             revision=board["revision"]!.GetValue<long>();
             var id=board["board"]!.GetValue<int>();
+            object OrderChange(string mode)=>new {session,revision,board=id,choice=1,changes=new[]{new{slot="body",priority=mode}}};
+            var closed=Tool("closet_inspect",new{session,revision,board=id,choice=1});
+            Require(closed["priorities"]==null && !state["access"]!["priorities"]!.GetValue<bool>(),"Priority sharing starts off");
+            Tool("closet_configure",OrderChange("front"),true);
+            link.PriorityPermission(true);
+            Tool("closet_configure",OrderChange("front"),true);
+            revision=desk.Revision;
+            Require(Tool("closet_status",new{})["access"]!["priorities"]!.GetValue<bool>(),"Explicit per-connection priority grant");
+            host.PrioritiesByMod[items[8].Key.Mod]=new(true,1521);
+            desk.Preferences.Priorities.Protected.Add(sample.Key.Mod);
+            Tool("closet_configure",OrderChange("front"),true);
+            desk.Preferences.Priorities.Protected.Clear();
+            desk.Preferences.Priorities.Defaults[sample.Key.Mod]=new("exact",1250);
+            Tool("closet_configure",OrderChange("back"),true);
+            desk.Preferences.Priorities.Defaults.Clear();
+            Tool("closet_configure",OrderChange("exact"),true);
+            Tool("closet_configure",new{session,revision,board=id,choice=1,changes=new[]{new{slot="body",priority=1900}}},true);
+            var proposed=Tool("closet_configure",OrderChange("front"));
+            revision=proposed["revision"]!.GetValue<long>();
+            var plan=Tool("closet_inspect",new{session,revision,board=id,choice=1})["priorities"]!;
+            Require(plan["mods"]![0]!["proposed"]!.GetValue<int>()==1990 && !plan.ToString().Contains("private-test") &&
+                !plan.ToString().Contains(items[8].Name) && !host.Trying && desk.History.Entries[0].Priorities[sample.Key.Mod].Mode=="front",
+                "Safe priority hints and history with no automatic try-on or external identities");
+            var inherited=Tool("closet_configure",OrderChange("default"));
+            revision=inherited["revision"]!.GetValue<long>();
+            Require(desk.Board[0].Priorities.Count==0,"Default removes only this proposal override");
+            host.PrioritiesByMod.Clear();
             host.Groups=[new(){Group="Lace",Choices=["Pearl","Silk"],Multi=false,On=["Silk"]},
                 new(){Group="Ribbons",Choices=["Bow","Trim"],Multi=true}];
             host.Versions=[new(10398,"Spotted Spencer",131306),new(9283,"Best Man's Jacket",65770)];
@@ -201,9 +228,17 @@ internal static class McpTests
             revision=preview["revision"]!.GetValue<long>();
             Thread.Sleep(925);
             var revised=Tool("closet_configure",new{session,revision,board=id,choice=2,
-                changes=new[]{new{slot="body",version=2,dyes=new{first=7}}}});
+                changes=new[]{new{slot="body",version=2,dyes=new{first=7},priority="front"}}});
             revision=revised["revision"]!.GetValue<long>();
             Require(desk.RemotePreview && host.Previews==2 && desk.PreviewSettings!.Dyes[1].First==7,"Reversible remote refinement");
+            host.VisibleSources[1]="outside-private";
+            host.Missing="base_visible";
+            var report=Tool("closet_inspect",new{session,revision,board=id,choice=2})["priorities"]!;
+            Require(report["mods"]![0]!["suggestion"]!.ToString()=="check_version_or_toggles" &&
+                report.ToString().Contains("external") && !report.ToString().Contains("outside-private") &&
+                desk.PreviewSettings!.Priorities[items[4].Key.Mod].Mode=="front","Observed external mod is anonymized and base issue avoids escalating priorities");
+            host.VisibleSources.Clear();
+            host.Missing=null;
             Tool("closet_revert",new{session,revision});
             Require(!desk.HasPreview && host.Puts==1,"Revert assistant preview");
             desk.Try(desk.Board[0]);
@@ -216,7 +251,7 @@ internal static class McpTests
             Require(link.Start(pipe),"Restart");
             Tool("closet_search",new{session,revision=desk.Revision},true);
             state=Tool("closet_status",new{});
-            Require(state["session"]!.ToString()!=session && !link.AllowPhotos && !link.AllowPreview,"Fresh lease");
+            Require(state["session"]!.ToString()!=session && !link.AllowPhotos && !link.AllowPreview && !link.AllowPriority,"Fresh lease");
             link.Permissions(false,true);
             Require(state["proposals"]!.AsArray().Count==0 && state["board"]!.GetValue<int>()==0,"No cross-session proposals");
             session=state["session"]!.ToString();

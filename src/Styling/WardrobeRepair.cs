@@ -43,6 +43,8 @@ internal sealed partial class OutfitDesk
                 if(exact)
                 {
                     var recovered=next;
+                    if(source.Priorities.TryGetValue(old.Key.Mod,out var order))
+                        recovered=next.WithPriority(pick.Item.Key.Mod,order);
                     if(source.Options.TryGetValue(old.Key.Mod,out var groups))
                         foreach(var (group,values) in groups)
                             recovered=recovered.WithOption(pick.Item.Key.Mod,group,values);

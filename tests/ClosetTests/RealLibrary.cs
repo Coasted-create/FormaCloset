@@ -110,6 +110,29 @@ internal static class RealLibrary
             int compatible = history.Entries.Count(e => Ensemble.Restore(e) is { } look &&
                 index.Validate(look.Pieces,config.Studio,0,false)==null);
             Console.WriteLine($"History validation: {compatible}/{history.Entries.Count} complete looks");
+            int checkedLooks=0;
+            var slotModels=new int[10];
+            foreach(var entry in history.Entries)
+            {
+                if(Ensemble.Restore(entry) is not { } target || index.Validate(target.Pieces,config.Studio,0,false)!=null)continue;
+                Array.Clear(slotModels);
+                foreach(var pick in target.Pieces)
+                {
+                    var route=rows.First(p=>p.Part.Key==pick.Key).Part;
+                    int version=session.DefaultVersion(route);
+                    var item=target.BaseItems.TryGetValue(pick.Slot,out var itemId)?
+                        route.Versions.FirstOrDefault(c=>c.Id==itemId):route.Versions.ElementAtOrDefault(version);
+                    slotModels[pick.Slot]=item?.SetId??0;
+                }
+                var request=new PriorityInput(index,target,config.Studio.Priorities,0,slotModels);
+                PriorityState Simulate(string key)=>new(true,1100+key.Length);
+                var result=PriorityPlanner.Build(request,Simulate);
+                Require(result!=null && result.Rows.Length==target.Pieces.Select(p=>p.Key.Mod).Distinct().Count() &&
+                    result.Rows.All(r=>r.Package.Clothing) && result.Matches(PriorityPlanner.Build(request,Simulate)!),
+                    "History planning must be deterministic and use one value per clothing mod");
+                checkedLooks++;
+            }
+            Console.WriteLine($"PASS {checkedLooks} priority plans on compatible local history with simulated priorities, {index.Priorities.EssentialCount} non-clothing or excluded packages outside management");
             var problems=history.Entries.Select(Ensemble.Restore).OfType<Ensemble>().SelectMany(l=>l.Pieces)
                 .Where(p=>!index.ByKey.TryGetValue(p.Key,out var garment) || !garment.Fits(p.Slot))
                 .Distinct().GroupBy(p=>

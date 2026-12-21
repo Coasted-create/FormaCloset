@@ -84,7 +84,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         _ownBoard = 0;
         ResetReviews();
         _last = _lastEdit = _opened = Calls = 0;
-        AllowPhotos = AllowPreview = AllowShapes = AllowDesign = AllowViews = false;
+        AllowPriority = AllowPhotos = AllowPreview = AllowShapes = AllowDesign = AllowViews = false;
         CancelRelay("disabled");
         ClearStudioViews();
         Interlocked.Increment(ref _photoLease);
@@ -243,7 +243,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         {
             ok = true, session = _session, revision = _desk.Revision, ready,
             review=ReviewState(_desk.Preview),
-            access = new { outfitFit=CanFit, photos = AllowPhotos, preview = AllowPreview, canPreview, canRevert = _desk.RemotePreview,
+            access = new { priorities=AllowPriority, outfitFit=CanFit, photos = AllowPhotos, preview = AllowPreview, canPreview, canRevert = _desk.RemotePreview,
                 shapes=AllowShapes && Forma.Shapes, characterViews=AllowViews && Forma.Views,
                 angles=AllowViews && Forma.Views && Forma.Angles, designer=AllowDesign && Forma.Edits,
                 faceViews=AllowViews && Forma.Face, faceAngles=AllowViews && Forma.FaceAngles, features=AllowViews && Forma.Features },
@@ -371,6 +371,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         int idx = Int(a,"choice",1,3)-1;
         if (idx >= _desk.Board.Length) return Bad("invalid_choice");
         if (_desk.Board[idx].Fit!=default && !CanFit)return Bad("fit_disabled");
+        if(!AllowPriority && _desk.Board[idx].Priorities.Count>0)return Bad("priority_disabled");
         if (_desk.Board[idx].Shape != null && (!AllowShapes || !Forma.Shapes)) return Bad("shapes_disabled");
         if (Environment.TickCount64 - _lastEdit < 900) return Bad("busy");
         if (_desk.Try(_desk.Board[idx],true) is { } problem) return Bad(problem);

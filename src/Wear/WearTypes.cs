@@ -12,6 +12,9 @@ public sealed class WornRecord
     public bool WasInherited { get; set; }
     public bool WasEnabled { get; set; }
     public int OldPriority { get; set; }
+    // Only automatic decisions made on this exact garment are eligible for compaction.
+    public int? ManagedPriority { get; set; }
+    public string ManagedStamp { get; set; } = string.Empty;
     public Dictionary<string, List<string>> OldOptions { get; set; } = new();
 
     /// <summary> Glamourer state (JSON) with what the slots / hair held before the mod's parts were kept. </summary>
@@ -61,6 +64,7 @@ public sealed class JournalEntry
     public string? LookBefore { get; set; }
     public string? LookAfter { get; set; }
     public bool EquipmentOnly { get; set; }
+    public bool PriorityOnly { get; set; }
     public Styling.LinkedShape? ShapeBefore { get; set; }
     public Styling.LinkedShape? ShapeAfter { get; set; }
 
@@ -131,7 +135,7 @@ public static class WearRules
 
     /// <summary> The first temporary priority of a try: above every mod that is on (<see cref="TopPriority"/>), at least the setting's. </summary>
     public static int TryPriority(int temporaryPriority, int top)
-        => Math.Max(temporaryPriority, top + 1);
+        => Math.Max(temporaryPriority, top == int.MaxValue ? top : top + 1);
 
     /// <summary>
     /// The priority for a lower layer kept (a body, a face's own textures) under the upper layer that is on (skin
@@ -155,6 +159,7 @@ public static class WearRules
             return (want, raise, null);
 
         var lowest = over.Min(o => o.Priority);
+        if (lowest==int.MinValue)return (lowest,raise,over.First(o=>o.Priority==lowest).Mod);
         if (floor == int.MinValue || lowest - 1 >= floor)
             return (Math.Min(want, lowest - 1), raise, null);
 
@@ -169,7 +174,7 @@ public static class WearRules
             }
 
         foreach (var o in over.Where(o => !o.Inherited && o.Priority <= priority).OrderBy(o => o.Mod, StringComparer.OrdinalIgnoreCase))
-            raise.Add((o.Mod, priority + 1));
+            raise.Add((o.Mod, priority==int.MaxValue?priority:priority+1));
         return (priority, raise, held);
     }
 

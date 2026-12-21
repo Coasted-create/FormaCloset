@@ -21,7 +21,7 @@ public interface IWearSettings
 /// <summary>
 /// Puts parts on the local player and takes them off (port of the old Outfit, with parts instead of whole mods). Framework
 /// thread only.
-/// - Try on: temporary. The mods are switched on with temporary Penumbra settings above everything else and the tried
+/// - Try on: temporary. The mods are switched on with temporary Penumbra settings and the tried
 ///   parts' items / numbers put on over your look; your look is saved first and put back when trying ends.
 /// - Keep: permanent. The mods are enabled in your collection above the mods they compete with, the options saved, the
 ///   items put on. Every Keep is one step in the history.
@@ -78,7 +78,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
         get => _journal.Forma;
         set => _journal.Forma=value;
     }
-    private sealed record StudioApproval(string Owner, Guid? Collection, LibPart?[] Parts);
+    private sealed record StudioApproval(string Owner, Guid? Collection, LibPart?[] Parts,ApprovedOrder? Order);
     private readonly List<string> _previewMods = new();
     private readonly List<string> _previewOff = new();
     private readonly HashSet<Guid> _touched = new();
@@ -267,7 +267,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
 
     // A studio outfit is one equipment-only transaction. Recheck the actor and
     // catalog at the point of use, including requests deferred by a redraw.
-    internal void PreviewStudio(IReadOnlyList<TryRequest> parts, Func<bool> valid)
+    internal void PreviewStudio(IReadOnlyList<TryRequest> parts, Func<bool> valid, Styling.PriorityInput? priorities=null)
     {
         var copy = parts.ToList();
         Enqueue(true, () =>
@@ -281,7 +281,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
                     Fail(Loc.T("The outfit changed. Review it before trying again."));
                     return;
                 }
-                PreviewNow(copy, null, strict: true);
+                PreviewNow(copy, null, strict: true,priorities);
             }
             catch
             {
@@ -299,7 +299,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
         var copy = parts.ToList();
         var character = _character;
         var approval = _previewActive && (_restoreFlags & Ipc.FlagCustomization) == 0
-            ? new StudioApproval(_savedOwner,_previewCollection,copy.Select(r=>_part(r.Key)).ToArray()) : null;
+            ? new StudioApproval(_savedOwner,_previewCollection,copy.Select(r=>_part(r.Key)).ToArray(),_order) : null;
         Enqueue(false, () => KeepNow(step, description, copy, character, approval), step);
     }
 
@@ -726,7 +726,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
     // ---- trying on ----
 
     /// <summary> Temporarily puts on parts over your current look (port of the old PreviewMany). </summary>
-    private void PreviewNow(IReadOnlyList<TryRequest> requests, Looks.CharacterLook? character, bool strict = false)
+    private void PreviewNow(IReadOnlyList<TryRequest> requests, Looks.CharacterLook? character, bool strict = false,Styling.PriorityInput? priorities=null)
     {
         Report("trying on", "taking off", requests);
         if (!Ready(out var why))
@@ -775,8 +775,8 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             return;
         }
 
-        // Above every enabled mod, so the tried mods win all conflicts: the collection's priorities and the temporary ones
-        // other plugins hold (a Glamourer design's body, say), read at most a few seconds ago
+        // Advanced tools retain their temporary floor. Studio uses exactly the
+        // numbers it would Keep, including intentional lower-priority garments.
         RefreshSettings(force: strict);
         var priority = WearRules.TryPriority(_settings.TemporaryPriority, TopPriority());
         if (strict && (!_temporaryKnown || !_settingsKnown || _settingsCollection != collection || off.Count != 0 ||
@@ -789,6 +789,16 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             Fail(Loc.T("An item is unavailable or in use by another preview."));
             return;
         }
+        if(priorities!=null)
+        {
+            if(Plan(priorities) is not {Blocked:false} plan || !PriorityRulesMatch(priorities,wear))
+            {
+                EndPreview();
+                Fail(Loc.Language=="de"?"Prioritäten und Schutz prüfen.":"Review priorities and protected mods.");
+                return;
+            }
+            _order=new(priorities,plan);
+        }
         _previewCollection = collection;
         _touched.Add(collection);
         var failed   = new List<string>();
@@ -797,7 +807,9 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
         foreach (var item in wear)
         {
             var settings = item.Options.ToDictionary(kv => kv.Key, kv => (IReadOnlyList<string>)kv.Value);
-            var r        = _ipc.SetTemporaryMod(PlayerIndex, item.Mod, priority++, settings);
+            int proposed=_order?.Plan.For(item.Mod)?.Value??priority;
+            if(priority<int.MaxValue)priority++;
+            var r        = _ipc.SetTemporaryMod(PlayerIndex, item.Mod, proposed, settings);
             if (r is not (Ipc.PenumbraSuccess or Ipc.PenumbraNothingChanged))
             {
                 failed.Add(item.Name);
@@ -822,8 +834,10 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
         var tried   = wear.Where(w => _previewMods.Contains(w.Mod)).SelectMany(w => w.Picks.Select(p => p.SlotId)).ToHashSet();
         var tookOff = 0;
         foreach (var item in off)
-            if (TakeOffForPreview(item, priority++, tried))
-                tookOff++;
+        {
+            if (TakeOffForPreview(item, priority, tried))tookOff++;
+            if(priority<int.MaxValue)priority++;
+        }
 
         // a look's colours and showings, over everything it put on (Put back gives your look back, colours too)
         var characterProblem = PutOnCharacter(character);
@@ -931,6 +945,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
         _previewMods.Clear();
         _previewOff.Clear();
         _previewCollection = null;
+        _order=null;
     }
 
     // ---- keep ----
@@ -1001,6 +1016,12 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             Fail(Loc.T("Could not verify the outfit and collection. No outfit was kept."));
             return;
         }
+        if(approval?.Order is { } reviewed && !MatchesOrder(reviewed,wear))
+        {
+            _steps[step]=StepState.Failed;
+            Fail(Loc.Language=="de"?"Prioritäten geändert. Erneut anprobieren.":"Priorities changed. Try the outfit again.");
+            return;
+        }
         // an upper layer whose priority may be raised over a kept body is journaled too (one with settings of its own only:
         // an inherited one is never written)
         var raised = wear.SelectMany(w => w.Under ?? Array.Empty<string>())
@@ -1020,7 +1041,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
         var notes = new List<string>();
         for (var i = 0; i < wear.Count; ++i)
         {
-            if (WearOne(wear[i], collection, owner, notes, approval != null) is { Length: > 0 } problem)
+            if (WearOne(wear[i], collection, owner, notes, approval != null,approval?.Order?.Plan.For(wear[i].Mod)) is { Length: > 0 } problem)
                 problems.Add(problem);
             else
                 worn.Add(wear[i]);
@@ -1039,6 +1060,13 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             }
         }
 
+        if(approval?.Order is { } approved && problems.Count==0)
+        {
+            RefreshSettings(force:true);
+            if(!_settingsKnown || !_temporaryKnown || _settingsCollection!=collection ||
+                approved.Plan.Rows.Any(row=>ReadPriority(row.Package.Key)!=new Styling.PriorityState(true,row.Value)))
+                problems.Add(Loc.Language=="de"?"Prioritäten konnten nicht bestätigt werden.":"Could not verify the applied priorities.");
+        }
         if (shape!=null && problems.Count==0 && Forma?.Commit(shape,entry)!=true)
             problems.Add(Loc.Language=="de"?"Forma konnte die Form nicht übernehmen.":"Forma could not keep the linked shape.");
         // A studio outfit is one decision. Roll back earlier pieces if a later mod or
@@ -1059,7 +1087,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             problems.Add(characterProblem);
 
         RedrawPlayer();
-        ScheduleSlotCheck(worn, collection, preview: false);
+        ScheduleSlotCheck(worn, collection, preview: false,allowRaise:approval?.Order==null);
         _saveConfig();
         RefreshSettings(force: true);
         _ipc.GetState(PlayerIndex, out var lookAfter);
@@ -1106,7 +1134,7 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
     }
 
     /// <returns> A sentence about what went wrong, "" when it went through. </returns>
-    private string WearOne(DressItem item, Guid collection, string owner, List<string> notes, bool strict)
+    private string WearOne(DressItem item, Guid collection, string owner, List<string> notes, bool strict,Styling.PriorityRow? planned)
     {
         // Record the mod's settings and what you wear in its slots before its first Keep (or again if the record is stale:
         // the mod was turned off elsewhere meanwhile, or it was kept on another character). A mod kept part by part keeps
@@ -1150,18 +1178,19 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
         var now      = Settings.TryGetValue(item.Mod, out var s) ? s.Priority : 0;
         var under    = item.Under ?? Array.Empty<string>();
         var top      = TopPriority(item.Mod, under);
-        var smart    = PriorityAdvisor?.Invoke(item.Mod, item.Sockets, now, under);
-        var priority = smart ?? (now > top ? now : top + 1);
+        var smart    = planned?.Value ?? (PriorityPinned?.Invoke(item.Mod)==true ? now :
+            PriorityAdvisor?.Invoke(item.Mod, item.Sockets, now, under));
+        var priority = smart ?? (now > top ? now : top==int.MaxValue ? top : top + 1);
         var raise    = new List<(string Mod, int Priority)>();
         if (under.Count > 0)
         {
             // a body kept under the skin that is on (makeup over a face's textures): the skin's settings are not written;
             // only its priority, and only when it has settings of its own and is not above the body already
-            var floor = PriorityAdvisor?.Invoke(item.Mod, item.Sockets, int.MinValue, under) ?? top + 1;
+            var floor = PriorityAdvisor?.Invoke(item.Mod, item.Sockets, int.MinValue, under) ?? (top==int.MaxValue?top:top+1);
             // one held by another plugin's temporary setting counts with that priority, and is left alone like an
             // inherited one: a priority written into the collection would not change what shows
             var over  = under.Where(m => Effective(m).Enabled)
-                .Select(m => (m, Effective(m).Priority, OthersTemporary.ContainsKey(m) || Settings.TryGetValue(m, out var u) && u.Inherited)).ToList();
+                .Select(m => (m, Effective(m).Priority, PriorityPinned?.Invoke(m)==true || OthersTemporary.ContainsKey(m) || Settings.TryGetValue(m, out var u) && u.Inherited)).ToList();
             (priority, raise, var held) = WearRules.UnderLayers(now, floor, over);
             if (held is not null)
             {
@@ -1193,6 +1222,11 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
             record.PutOnItems[slot] = id;
         foreach (var (key, value) in customize)
             record.PutOnCustomize[key] = value;
+        // Keep prior ownership on a repeat, but never adopt an existing
+        // hand-set number just because it happened to be high enough.
+        record.ManagedPriority=planned is { Managed:true } && (priority!=now ||
+            record.ManagedPriority==priority && record.ManagedStamp==planned.Package.Stamp)?priority:null;
+        record.ManagedStamp=planned?.Package.Stamp??"";
         _settings.Worn[item.Mod] = record;
         return problem;
     }
@@ -1443,6 +1477,11 @@ public sealed partial class Wardrobe : IWardrobe, IPeriodicReader, IDisposable
 
     internal bool CheckStudioUndo(JournalEntry entry)
     {
+        if(entry.PriorityOnly && !MayRestorePriorities(entry))
+        {
+            Fail(Loc.Language=="de"?"Prioritäten oder Schutz geändert.":"Priorities or protected mods have changed.");
+            return false;
+        }
         if (entry.ShapeAfter!=null && Forma?.Undo(entry,true)!=true)
         {
             Fail(Loc.Language=="de" ? "Prüfe die getragene Form und die Freigabe in Forma." :

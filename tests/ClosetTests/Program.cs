@@ -27,6 +27,7 @@ if(args.Length==1 && args[0]=="--clients")
 }
 SuiteTests.Run(scratch);
 LogicTests.Run(scratch);
+PriorityTests.Run(scratch);
 LoadTests.Run(scratch);
 IpcTests.Run(scratch);
 IpcContractTests.BodyResolution(scratch);

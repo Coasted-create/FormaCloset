@@ -107,6 +107,8 @@ internal sealed class LiveRoom : IOutfitRoom
             History = new(Path.Combine(pluginConfigs, "FormaCloset", "suggestion-history.json")),
             Photos = new(Path.Combine(pluginConfigs, "FormaCloset", "lookbook"))
         };
+        Wardrobe.CurrentIndex=()=>_ready && _published.Library==_plugin.Library.Version?Desk.Index:null;
+        Wardrobe.LockedSlots=()=>Desk.Locks;
     }
 
     public IReadOnlyList<GameDye> Dyes => _plugin.GearIndex.Dyes;
@@ -114,6 +116,15 @@ internal sealed class LiveRoom : IOutfitRoom
     private long _nextContext;
     public DressContext Context { get; private set; }
     public string Body => _plugin.MyBody();
+    public string? Observed(int slot)=>_active!=null && !Busy && Slots.Bit(slot)!=0 ?
+        Wardrobe.VisibleMod(GearSlots.Worn[slot].Name):null;
+    public PriorityPlan? Priorities(PriorityInput input)=>ReferenceEquals(_active,input.Outfit) && Wardrobe.PreviewOrder!=null?
+        Wardrobe.PreviewOrder:Wardrobe.Plan(input);
+    public PriorityBatch? ReviewRange()=>!Ready || Busy || Trying || GameIssue()!="" || _keep!=null ||
+        _actor!=_game.PlayerKey()?null:Wardrobe.ReviewPriorities(Desk.Index,Desk.Preferences.Priorities,Desk.Locks);
+    public bool Normalize(PriorityBatch batch)=>Ready && !Busy && !Trying && _keep==null && GameIssue()=="" &&
+        _actor==batch.Owner && ReferenceEquals(batch.Index,Desk.Index) && batch.Locks==Desk.Locks &&
+        Wardrobe.Normalize(batch,Desk.Preferences.Priorities);
     public string? Mismatch(int slot) => _active != null && !Busy && Wardrobe.Previewing && Slots.Bit(slot)!=0
         ? Wardrobe.StudioMismatch(GearSlots.Worn[slot].Name) : null;
     public string Presence(int slot)=>_active!=null && !Busy && Slots.Bit(slot)!=0 ?
@@ -126,7 +137,7 @@ internal sealed class LiveRoom : IOutfitRoom
     public bool Busy => Wardrobe.Busy || Wardrobe.Restoring;
     public bool Trying => Wardrobe.Previewing || Session.Trying.Active;
     public bool CanUndo => Ready && _problem == "" && _plugin.Journal.NextUndo is { EquipmentOnly: true } entry &&
-        entry.Owner == _actor && Session.CanUndoStudio(entry.Id);
+        entry.Owner == _actor && (entry.PriorityOnly || Session.CanUndoStudio(entry.Id));
     public string Status => Session.Status?.Text ?? "";
     public bool Failed => Wardrobe.Message.IsError && Wardrobe.Message.Serial > _serial;
     public void Language(string code) => Session.Language = code;
@@ -134,9 +145,13 @@ internal sealed class LiveRoom : IOutfitRoom
     public void Undo()
     {
         if (Busy || Trying || !CanUndo || GameIssue() != "") return;
-        ReleaseFit();
-        if (_plugin.Journal.NextUndo is { EquipmentOnly: true } entry && !Wardrobe.CheckStudioUndo(entry)) return;
-        Session.Undo();
+        if (_plugin.Journal.NextUndo is not { EquipmentOnly:true } entry || !Wardrobe.CheckStudioUndo(entry)) return;
+        if(entry.PriorityOnly)Wardrobe.Undo(entry.Id);
+        else
+        {
+            ReleaseFit();
+            Session.Undo();
+        }
     }
     public void Rescan()
     {
@@ -270,13 +285,15 @@ internal sealed class LiveRoom : IOutfitRoom
         int library = _plugin.Library.Version;
         _serial = Wardrobe.Message.Serial;
         if (Desk.CheckSetup(outfit) is { } problem) return problem;
+        var order=PriorityInput.From(Desk,outfit);
+        if(Priorities(order) is {Blocked:true})return "priority_protected";
         ReleaseFit();
         var previous = _active;
         if (Forma.Begin(outfit.Shape,outfit.Fit) is { } why) return why;
         if (!Session.StudioTry(outfit, snapshot, locks, _active, requests =>
             Wardrobe.PreviewStudio(requests, () => _game.PlayerKey() == actor && library == _plugin.Library.Version &&
                 (!outfit.RequiresForma || Forma.Refresh(true)) &&
-                Session.StudioMatches(outfit) && Session.StudioValid(outfit,snapshot,locks))))
+                Session.StudioMatches(outfit) && Session.StudioValid(outfit,snapshot,locks),order)))
         {
             if (Forma.Begin(previous?.Shape,previous?.Fit??default)!=null) Restore();
             return "unavailable";
