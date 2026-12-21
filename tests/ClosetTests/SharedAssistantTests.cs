@@ -17,7 +17,7 @@ internal sealed class SharedAssistantTests
         string Result(object data)=>JsonSerializer.Serialize(data);
         switch (request["op"]!.ToString())
         {
-            case "status": return Result(new{ok=true,protocol=1,editor=true,shapes=true,body=true,edits=true,angles=true,viewGrant=_session});
+            case "status": return Result(new{ok=true,protocol=1,editor=true,shapes=true,fit=true,body=true,edits=true,angles=true,viewGrant=_session});
             case "inspect": return Result(new{ok=true,@checked=true});
             case "list": return Result(new{ok=true,items=new[]{new{id=_id,revision=3,name="Moonlight"}}});
             case "submit":
@@ -84,5 +84,43 @@ internal sealed class SharedAssistantTests
         var hidden=tool("closet_status",new{},false);
         Require(!hidden.ToString().Contains("Moonlight"),"Names hidden after revocation");
         tool("closet_configure",new{session,revision,board,choice=1,title="Change"},true);
+        var shirt=desk.Index.All.First(i=>i.Fits(1));
+        var outfits=new[]{new{title="Capsule",reason="Coordinated fit",shape=_id,shapeRevision=3,angle="left",
+            fit=new{waist=-10},items=new[]{new{id=shirt.Id,slot="body"}}}};
+        tool("closet_propose",new{session,revision,outfits},true);
+        link.ShareForma(true,true,true);
+        link.Permissions(false,true);
+        revision=desk.Revision;
+        board=tool("closet_propose",new{session,revision,outfits},false)["board"]!.GetValue<int>();
+        Require(desk.Selection is {Fit.Waist:-10,Angle:"left",Shape.Revision:3},"One combined proposal");
+        revision=desk.Revision;
+        tool("closet_configure",new{session,revision,board,choice=1,fit=new{hips=26}},true);
+        desk.Preferences.ReviewLimit=1;
+        Thread.Sleep(920);
+        tool("closet_preview",new{session,revision,board,choice=1},false);
+        revision=desk.Revision;
+        string? ViewToken()=>tool("closet_inspect",new{session,revision,board,choice=1},false)["review"]!["view"]?.ToString();
+        Require(ViewToken()==null,"An old image cannot stand in for the current try-on");
+        tool("closet_view",new{session,revision,angle="left"},false);
+        var view=ViewToken();
+        Require(view?.Length==32,"Session-bound evidence for a body view");
+        Thread.Sleep(920);
+        tool("closet_configure",new{session,revision,board,choice=1,observation="check",view=new string('a',32),fit=new{hips=-4}},true);
+        tool("closet_configure",new{session,revision,board,choice=1,observation="Hem overlap",view,fit=new{hips=-4}},false);
+        revision=desk.Revision;
+        var state=tool("closet_inspect",new{session,revision,board,choice=1},false)["review"]!;
+        Require(desk.PreviewSettings is {Fit.Hips:-4,Fit.Waist:-10} && state["needsView"]!.GetValue<bool>() &&
+            state["remaining"]!.GetValue<int>()==0 && ViewToken()==null,"One correction invalidates the first view");
+        tool("closet_view",new{session,revision,angle="left"},false);
+        Require(ViewToken()!=null && ViewToken()!=view,"Reinspect result with a fresh view at budget limit");
+        Thread.Sleep(920);
+        var before=host.Previews;
+        tool("closet_configure",new{session,revision,board,choice=1,fit=new{hips=-5}},true);
+        Require(link.LiveEdits==1 && host.Previews==before,"Session cap enforced by plugin");
+        link.ShareForma(true,true,false);
+        Require(!desk.HasPreview && link.LiveEdits==1 && link.Observations.Count==0,
+            "Revoking design ends fit and clears evidence without refilling budget");
+        link.Permissions(false,false);
+        desk.Preferences.ReviewLimit=3;
     }
 }

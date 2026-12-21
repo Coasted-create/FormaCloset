@@ -22,6 +22,18 @@ internal sealed partial class StudioView
         bool exact = _desk.Preview?.Pieces.Any(p => p.Key == item.Key) == true;
         if (exact && _desk.PreviewSettings is { } look)
             PieceDyes(look,look.Pieces.First(p => p.Key == item.Key));
+        if (Prefs.LearnSetups && exact && _desk.CanKeep && _desk.PreviewSettings is { } confirmed &&
+            ImGui.SmallButton(T("Remember working setup","Funktionierende Auswahl merken")))
+        {
+            if (_desk.RememberSetup(confirmed,item.Key))
+                _desk.Notice=T("Saved the base and toggles for this body.","Basis und Optionen für diesen Körper gespeichert.");
+            else _desk.Problem("unavailable");
+        }
+        if (_desk.SetupFor(item) is { } memory)
+        {
+            Wrap(T("Remembered for this body","Für diesen Körper gemerkt")+$"  ·  #{memory.BaseItem}  ·  {memory.Groups.Count}",Accent);
+            if(ImGui.SmallButton(T("Forget setup","Auswahl vergessen"))) _desk.ForgetSetup(item);
+        }
         if (groups.Length == 0 && items.Count < 2) return;
         if (!active)
         {
@@ -33,12 +45,12 @@ internal sealed partial class StudioView
             if (ActionButton("tryForOptions", outfit ? T("Try outfit to edit","Outfit anprobieren") :
                 T("Try piece to edit","Teil anprobieren"),Fa.Eye,0,true,
                 Room.Ready && !Room.Busy && Room.Problem == "" && (_desk.Locks & item.PackageMask) == 0))
-                _desk.Try(candidate);
+                _desk.Try(outfit?candidate:_desk.WithDefaults(candidate));
             Wrap(T("Try on to edit these settings. This replaces any current preview.",
                 "Zum Bearbeiten anprobieren. Die aktuelle Vorschau wird ersetzt."));
         }
         else Wrap(T("Shared by this mod’s pieces. Revert discards edits. Save stores them with the outfit. Keep applies them.",
-            "Gilt für alle Teile dieser Mod. Zurück verwirft Änderungen. Speichern merkt sie im Outfit. Behalten übernimmt sie."),Muted);
+            "Gilt für alle Mod-Teile. Zurück verwirft Änderungen. Speichern merkt sie. Behalten wendet sie an."),Muted);
 
         var edits = active ? _desk.PreviewSettings?.Options.GetValueOrDefault(mod) : null;
         bool enabled = active && _desk.CanKeep;

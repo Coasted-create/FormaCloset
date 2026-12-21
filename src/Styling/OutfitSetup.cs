@@ -45,6 +45,7 @@ internal sealed partial class OutfitDesk
     // example, a robe base which occupies legs or removes the second dye channel.
     internal string? CheckSetup(Ensemble outfit)
     {
+        if(!outfit.Fit.Valid)return "invalid_fit";
         var used = outfit.Pieces.Aggregate(0, (mask, p) => mask | Slots.Bit(p.Slot));
         if (outfit.BaseItems.Keys.Any(s => (Slots.Bit(s) & used) == 0) ||
             outfit.Dyes.Keys.Any(s => (Slots.Bit(s) & used) == 0) ||
@@ -125,7 +126,7 @@ internal sealed partial class OutfitDesk
             _edited = null;
         }
         Board[index] = next;
-        History.Record([next]);
+        History.Record([next],Index);
         Problem(null);
         Changed();
         return null;

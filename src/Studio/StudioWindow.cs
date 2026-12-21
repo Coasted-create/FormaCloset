@@ -69,18 +69,44 @@ internal sealed class StudioWindow : Window, IDisposable
             return;
         }
         _visible = true;
-        if (!_room.CheckActor()) _link.Stop();
+        if (!_room.CheckActor()){_link.Stop();_view.CloseBook();}
         _room.Update();
         _link.Update();
-        _shots.Retain(_link.StudioViews);
+        _shots.Retain(_view.PageShots.Length==0?_link.StudioViews:[.._link.StudioViews,.._view.PageShots]);
     }
 
-    public override void PreDraw() => _theme.Push();
+    private (Vector2 Position,Vector2 Size)? _normal;
+    private bool _maximized;
+    private const ImGuiWindowFlags Expanded=ImGuiWindowFlags.NoResize|ImGuiWindowFlags.NoMove|ImGuiWindowFlags.NoSavedSettings;
+
+    public override void PreDraw()
+    {
+        if(_view.FullScreen)
+        {
+            var viewport=ImGui.GetMainViewport();
+            Flags|=Expanded;
+            ImGui.SetNextWindowPos(viewport.WorkPos,ImGuiCond.Always);
+            ImGui.SetNextWindowSize(viewport.WorkSize,ImGuiCond.Always);
+            _maximized=true;
+        }
+        else if(_maximized)
+        {
+            _maximized=false;
+            Flags&=~Expanded;
+            if(_normal is { } restore)
+            {
+                ImGui.SetNextWindowPos(restore.Position,ImGuiCond.Always);
+                ImGui.SetNextWindowSize(restore.Size,ImGuiCond.Always);
+            }
+        }
+        _theme.Push();
+    }
     public override void PostDraw() => _theme.Pop();
     public override void Draw()
     {
         try
         {
+            if(!_maximized)_normal=(ImGui.GetWindowPos(),ImGui.GetWindowSize());
             _view.Draw();
             _drawError = false;
         }
@@ -99,6 +125,8 @@ internal sealed class StudioWindow : Window, IDisposable
     private void End()
     {
         _visible = false;
+        _view.CloseBook();
+        _room.ReleaseFit();
         _link.Stop();
         _room.Desk.Close();
         _photos.Clear();

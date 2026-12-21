@@ -13,18 +13,43 @@ internal static class OutfitMixer
     };
 
     internal static Ensemble[] Make(ClothingIndex index, StylePreferences p, int locks, IReadOnlyList<Pick> anchors,
-        string brief, int count, int seed, bool colors = false)
+        string brief, int count, int seed, bool colors = false, StylistIntent? intent = null)
     {
+        intent ??= new();
+        if (!intent.Valid || anchors.Any(a=>a.Slot==intent.Slot))return [];
         if (anchors.Count > 0 && index.Validate(anchors, p, locks) != null) return [];
         var random = new Random(seed);
         var terms = Words.Terms(brief + " " + p.Brief).Where(w => w.Length > 2 && !Generic.Contains(w)).ToArray();
         var banned = Words.Banned(p.Avoid);
         var pool = index.All.Where(g => ClothingIndex.Eligible(g, p, locks, banned)).ToArray();
-        bool Match(Garment g,string term) => g.Matches(term,p) || colors && PreviewPalette.Matches(g.Colors,term);
+        bool Match(Garment g,string term) => g.Matches(term,p,colors) || colors && PreviewPalette.Matches(g.Colors,term);
         var memory = StyleMemory.Similar(pool,p);
         var baseScore = pool.ToDictionary(g => g.Key, g =>
             terms.Count(w => Match(g,w)) * 18
-            + StyleMemory.Score(g,p,memory) + (g.Favorite(p) ? 5 : 0) + (g.Fit == FitHint.Matches ? 2 : 0));
+            + intent.Score(g,p,colors) + StyleMemory.Score(g,p,memory) + (g.Favorite(p) ? 5 : 0) + (g.Fit == FitHint.Matches ? 2 : 0));
+        double Palette(Garment target,IEnumerable<Garment> items)
+        {
+            if(!colors || !target.Vision.Ready)return 0;
+            double best=0;
+            foreach(var item in items)
+            {
+                if(!item.Vision.Ready)continue;
+                double sum=0;
+                for(int i=0;i<item.Vision.Hue.Length;i++)sum+=item.Vision.Hue[i]*target.Vision.Hue[i];
+                best=Math.Max(best,sum);
+            }
+            return best*6;
+        }
+        if(intent.Slot>=0)
+        {
+            var pinned=anchors.Select(p=>index.ByKey[p.Key]).ToArray();
+            return pool.Where(g=>g.Fits(intent.Slot) && pinned.All(a=>a.Family!=g.Family))
+                .OrderByDescending(g=>baseScore[g.Key]+Palette(g,pinned)+random.NextDouble()*3)
+                .DistinctBy(g=>g.Family).Take(Math.Clamp(count,1,3))
+                .Select(g=>new Ensemble(Words.Plain(g.Name,60),Slots.Label(intent.Slot)+" · "+
+                    string.Join(" · ",new[]{intent.Occasion,intent.Aesthetic,g.Kind}.Where(t=>t!="").Select(StylistIntent.Label)),
+                    anchors.Append(new Pick(g.Key,intent.Slot)).OrderBy(t=>t.Slot).ToArray())).ToArray();
+        }
         var used = new HashSet<PartKey>();
         var looks = new List<Ensemble>();
         bool de = Loc.Language == "de";
@@ -49,7 +74,7 @@ internal static class OutfitMixer
                     if (g.Shelf != target || items.Any(o => o.Family == g.Family)) continue;
                     int slot = index.FreeSlot(g, chosen);
                     if (slot < 0 || target == Pieces.Top && shelves.Contains(Pieces.Bottoms) && IsOnePiece(g)) continue;
-                    double score = baseScore[g.Key] + random.NextDouble() * (setFirst ? 4 : 9);
+                    double score = baseScore[g.Key] + Palette(g,items) + random.NextDouble() * (setFirst ? 4 : 9);
                     if (items.Any(o => o.Key.Mod == g.Key.Mod)) score += setFirst ? 30 : 8;
                     else if (g.Author != "" && items.Any(o => o.Author == g.Author)) score += 3;
                     score += Math.Min(3, g.Tags.Count(words.Contains)) * 3;
@@ -74,6 +99,8 @@ internal static class OutfitMixer
             if (pair.Count() > 1) note = de ? $"{pair.Count()} Teile aus demselben Set." : $"{pair.Count()} pieces from one set.";
             if (matching.Length > 0) note += (de ? " Passende Begriffe " : " Matched ") + string.Join(", ", matching) + ".";
             if (anchors.Count > 0) note += de ? $" {anchors.Count} festgelegt." : $" Kept {anchors.Count} draft picks.";
+            var mood=string.Join(" · ",new[]{intent.Occasion,intent.Aesthetic}.Where(t=>t!="").Select(StylistIntent.Label));
+            if(mood!="")note=mood+" · "+note;
             looks.Add(new(title, note, sorted));
             used.UnionWith(items.Select(g => g.Family));
         }

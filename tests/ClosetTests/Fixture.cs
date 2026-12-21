@@ -27,11 +27,16 @@ internal sealed class Room : IOutfitRoom
     public void Rescan() => Ready = false;
     public void Language(string code) => Loc.SetLanguage(code);
     public GarmentPhoto? Photo(PartKey key) => Photos.GetValueOrDefault(key);
+    internal string? Missing;
+    public string? Mismatch(int slot)=>slot==1?Missing:null;
+    internal Func<Ensemble,CancellationToken,Task<PoseFinding[]>>? CheckPoses;
+    public Task<PoseFinding[]>? Scan(Ensemble outfit,CancellationToken token)=>CheckPoses?.Invoke(outfit,token);
     public OptionChip[] Groups = [];
     public IReadOnlyList<GameDye> Dyes { get; set; } = [];
     public Dictionary<ulong, ItemRules> Restrictions { get; } = new();
     public ItemRules Rules(ulong id) => Restrictions.GetValueOrDefault(id);
     public string Body { get; set; } = "";
+    public DressContext Context { get; set; }
     public FormaCloset.Connection.FormaBridge? Forma { get; set; }
     public FormaCloset.Library.ItemChoice[] Versions = [];
     public (IReadOnlyList<FormaCloset.Library.ItemChoice> Items, int Default) BaseItems(PartKey key) => (Versions,0);

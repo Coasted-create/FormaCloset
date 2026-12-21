@@ -285,6 +285,16 @@ internal static class McpTests
                 }
                 Require(!link.Listening && link.StudioViews.Count==3 && link.StudioViews[0].Angle=="left" &&
                     localPeer.Restores==4 && localPeer.ProfileIntact,"Private comparison rolls over at three");
+                for(int i=0;i<70;++i)localPeer.Frame();
+                link.InspectAngles(desk.PreviewSettings!);
+                for(int i=0;link.Capturing && i<2000;++i)
+                {
+                    localPeer.Frame();
+                    link.Update();
+                    Thread.Sleep(4);
+                }
+                Require(!link.Capturing && link.StudioError==null && link.StudioViews.Select(x=>x.Angle).SequenceEqual(["front","left","back"]) &&
+                    localPeer.Restores==7 && localPeer.ProfileIntact,"Angle set restores the camera after every requested view");
                 localPeer.Connect();
                 host.Forma.Status(true);
                 link.Update();

@@ -25,6 +25,7 @@ if(args.Length==1 && args[0]=="--clients")
     await ClientTests.Run(scratch);
     return;
 }
+SuiteTests.Run(scratch);
 LogicTests.Run(scratch);
 LoadTests.Run(scratch);
 IpcTests.Run(scratch);

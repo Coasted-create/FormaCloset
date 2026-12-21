@@ -187,9 +187,15 @@ internal static class IpcTests
             wardrobe.Forma=bridge;
             var shape=bridge.Catalog().Single();
             var draft=peer.Draft;
-            var complete=look with { Shape=shape };
+            var complete=look with { Shape=shape,Fit=new(0,0,-12,4,0) };
             Frame();
-            Require(bridge.Begin(shape)==null && peer.Overlay==shape.Name,"Paired shape starts");
+            Require(bridge.Status().Fit && bridge.Begin(null,complete.Fit)==null &&
+                peer.Overlay!=null && peer.Worn==null && peer.Draft==draft,"Temporary fit uses current editor");
+            bridge.End();
+            peer.Frame();
+            Require(peer.Overlay==null && peer.Draft==draft && peer.ProfileIntact,"Fit-only release restores original");
+            Require(bridge.Begin(shape,new(0,0,-26,0,0))=="invalid_fit" && !bridge.Linked,"Fit bounds at sender");
+            Require(bridge.Begin(shape,complete.Fit)==null && peer.Overlay==shape.Name,"Paired shape and fit start");
             Require(session.StudioTry(complete,index,0,look,copy=>requests=copy.ToList()) &&
                 requests.All(r=>r.Shape==shape),"Studio propagates the shape through all wear requests");
             Preview();

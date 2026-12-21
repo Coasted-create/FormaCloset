@@ -91,14 +91,18 @@ internal static class PreviewPalette
         }
     }
 
-    internal static Swatch[] Analyze(ReadOnlySpan<byte> jpeg)
+    internal static Swatch[] Analyze(ReadOnlySpan<byte> jpeg)=>Describe(jpeg).Colors;
+
+    internal static VisualSignature Describe(ReadOnlySpan<byte> jpeg)
     {
+        int[] cells=new int[16];
+        double sum=0,squared=0,saturation=0;
         if (jpeg.Length is < 610 or > GarmentPhoto.MaxBytes || jpeg[^2]!=255 || jpeg[^1]!=217 ||
             !jpeg[..Dimensions].SequenceEqual(Reference.AsSpan(0,Dimensions)) ||
-            !jpeg[(Dimensions+4)..Scan].SequenceEqual(Reference.AsSpan(Dimensions+4,Scan-Dimensions-4))) return [];
+            !jpeg[(Dimensions+4)..Scan].SequenceEqual(Reference.AsSpan(Dimensions+4,Scan-Dimensions-4))) return VisualSignature.Empty;
         int h=BinaryPrimitives.ReadUInt16BigEndian(jpeg[Dimensions..]);
         int w=BinaryPrimitives.ReadUInt16BigEndian(jpeg[(Dimensions+2)..]);
-        if(w is < 32 or > 1024 || h is < 32 or > 1024) return [];
+        if(w is < 32 or > 1024 || h is < 32 or > 1024) return VisualSignature.Empty;
         var reader=new Blocks(jpeg[Scan..^2]);
         int dc=0, cb=0, cr=0, total=0;
         var counts=new int[Families.Length];
@@ -135,20 +139,26 @@ internal static class PreviewPalette
                     if(rgb.Y is > 55 and < 197 && rgb.X-rgb.Y is > 3 and < 20 &&
                        rgb.Z-rgb.Y is > 7 and < 24 && rgb.Z-rgb.X is >= -3 and < 13) continue;
                     int family=Classify(rgb.X,rgb.Y,rgb.Z);
+                    cells[Math.Min(3,(y+(k>>1)*8)*4/h)*4+Math.Min(3,(x+(k&1)*8)*4/w)]++;
+                    float luma=luminance[k];
+                    sum+=luma;
+                    squared+=luma*luma;
+                    saturation+=Math.Max(rgb.X,Math.Max(rgb.Y,rgb.Z))-Math.Min(rgb.X,Math.Min(rgb.Y,rgb.Z));
                     sums[family]+=rgb;
                     counts[family]++;
                     total++;
                 }
             }
         }
-        catch(InvalidDataException) { return []; }
-        if(total<4) return [];
-        return Enumerable.Range(0,counts.Length).Where(i=>counts[i]>=total*(i>=5 ? .105f : .15f)).OrderByDescending(i=>counts[i])
+        catch(InvalidDataException) { return VisualSignature.Empty; }
+        if(total<4) return VisualSignature.Empty;
+        var palette=Enumerable.Range(0,counts.Length).Where(i=>counts[i]>=total*(i>=5 ? .105f : .15f)).OrderByDescending(i=>counts[i])
             .Take(3).Select(i=>{
                 var c=Vector3.Round(sums[i]/counts[i]);
                 return new Swatch(Families[i],(uint)c.X<<16|(uint)c.Y<<8|(uint)c.Z,
                     (int)Math.Round(counts[i]*100.0/total));
             }).ToArray();
+        return VisualSignature.From(palette,counts,cells,((w+7)/8)*((h+7)/8),total,sum,squared,saturation);
     }
 
     // Neutral shadows, then broad HSV hue families. These are deliberately approximate.

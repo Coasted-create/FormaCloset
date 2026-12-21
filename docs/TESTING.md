@@ -1,4 +1,14 @@
-# Test report · Forma Closet 2.0.1
+# Test report · Forma Closet 2.8.0
+
+## Changes covered in 2.1–2.8
+
+- Body-specific base items and option groups, explicit choices, stale settings, duplicate slots, locked garments and preservation of existing drafts.
+- Local thumbnail colors, similar-item search, occasion and style preferences, single-slot requests and pinned garments.
+- Visible equipment, correction proposals, pose findings, scan cancellation, three-angle inspection and separate access for live Forma contact counts.
+- Renamed items, suggested substitutes, unavailable equipment, dynamic context matching and user-initiated previews.
+- Local lookbook isolation, invalid photos, recipe size and field limits, ambiguous imports, lost permissions, fit controls, a bounded correction budget and a fresh view after each visual correction.
+
+Offline findings use test characters and local read-only assets. Check the drawn game model before keeping a fit change.
 
 ## What was checked
 
@@ -21,12 +31,22 @@
 
 - The logic suite exercises style memory, missing items, duplicate warnings, collections, alternate bases, mod option persistence and shape revisions. Native ImGui tests include changes to two toggles, selecting a different base, a linked three-look comparison without a chat and compact windows. The offline tour uses fixture pictures in place of live captures.
 - Read-only game archive tests cover 125 stains and 29,058 equipment rows, including 5,894 with two dye channels and 94 with additional slot restrictions. New game versions can change these counts. Six palettes resolve against the installed game data.
-- The combined run compiles both plugin assemblies. It exercises 32 wardrobe steps with simulated services, 206 connection checks and 72 RPC calls, including a paired preset, rejected changes, cancellation, stale permissions, camera restoration, temporary image comparison, confirmed Keep and coordinated undo. The counts cover different test scopes and overlap with the single-plugin run.
+- The combined run compiles both plugin assemblies. It exercises 35 wardrobe steps with simulated services, 244 connection checks and 87 RPC calls, including a paired preset, rejected changes, cancellation, stale permissions, camera restoration, temporary image comparison, confirmed Keep and coordinated undo. The counts cover different test scopes and overlap with the single-plugin run.
 - A local wardrobe sample verified alternate base item selection and multi-group option changes. Previously saved outfits can reference pieces that are no longer available. A repair creates a new draft and keeps the original suggestion intact.
 
 ## What still needs an in-game check
 
-The build has not been loaded in a live Dalamud session for this release. No model was asked to generate an outfit in an authenticated chat. Real redraws, camera appearance, clipping, dyes, collection changes, hot reload, launching from in-game buttons and Claude Desktop startup remain unverified. The simulated checks cannot guarantee compatibility with every mod or other active plugin.
+The automated run does not exercise a live Dalamud session. No model was asked to generate an outfit in an authenticated chat. Real redraws, camera appearance, clipping, dyes, collection changes, hot reload, launching from in-game buttons and Claude Desktop startup remain unverified. The simulated checks cannot guarantee compatibility with every mod or other active plugin.
+
+### New release checks
+
+1. Try a garment with two base items. Pick the working one and its toggles. Remember it, revert and draft it again. Verify a different body and an older save stay independent.
+2. Open a large preview and search for similar pieces. Check occasion, aesthetic, single-slot and anchored suggestions with one slot locked.
+3. Try a look and wait for redraw. Check the visible equipment and pose reports. With Forma enabled, request three angles and live contacts. Correct an option, confirm the prior report clears, then recheck.
+4. Save the look with a camera angle and a temporary fit. Revert, try again, revoke the fit permission and check that the base shape returns. Test continued fit only with a disposable collection and explicit confirmation.
+5. Check full-screen restoration, save matching pins, reopen the lookbook, remove the photos and try a recipe import. Check that the exported recipe contains no picture, character ID or folder.
+6. In a test wardrobe, verify a renamed garment, missing garment, unused list and duplicate warnings. Use one matching and one nonmatching dynamic assignment. Clothing should change only on request.
+7. Regenerate the assistant workspace. Limit corrections to one. Ask for a view, a small change, a fresh view and a second change. Verify the last change is refused and only the player can Keep.
 
 ### First session
 

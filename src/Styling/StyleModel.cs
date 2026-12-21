@@ -14,8 +14,13 @@ public sealed class StylePreferences
     public HashSet<string> Favorites { get; set; } = new();
     public HashSet<string> Excluded { get; set; } = new();
     public Dictionary<string, string> Labels { get; set; } = new();
+    public int ReviewLimit { get; set; } = 3;
+    public bool LearnSetups { get; set; } = true;
+    public List<WorkingSetup> Working { get; set; } = new();
     public bool LearnStyle { get; set; } = true;
     public Dictionary<string,StyleVote> Preferences { get; set; } = new();
+    public List<OutfitRule> Rules { get; set; } = new();
+    public bool SuggestRules { get; set; } = true;
     public List<SavedOutfit> Saved { get; set; } = new();
     // Permissions, session, locks, board and try-ons are intentionally transient.
 
@@ -27,6 +32,8 @@ public sealed class StylePreferences
         {
             string oldKey = new PartKey(before,socket).ToString();
             string newKey = new PartKey(after,socket).ToString();
+            for(int i=0;i<Working.Count;i++)
+                if(Working[i].Part==oldKey){Working[i]=Working[i] with {Part=newKey};changed=true;}
             if (Preferences.Remove(oldKey,out var vote)) { Preferences.TryAdd(newKey,vote); changed = true; }
             if (Favorites.Remove(oldKey)) { Favorites.Add(newKey); changed = true; }
             if (Excluded.Remove(oldKey)) { Excluded.Add(newKey); changed = true; }
@@ -52,6 +59,16 @@ public sealed class StylePreferences
 [Serializable]
 public sealed class SavedOutfit
 {
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Dictionary<int,GarmentIdentity> Identity { get; set; } = new();
+
+    internal void Describe(ClothingIndex index)
+    {
+        foreach(var (slot,value) in Pieces)
+            if(PartKey.TryParse(value,out var key) && index.ByKey.TryGetValue(key,out var garment))
+                Identity[slot]=GarmentIdentity.From(garment);
+    }
+
     public string Name { get; set; } = "";
     public string Note { get; set; } = "";
     public Dictionary<int, string> Pieces { get; set; } = new();
@@ -60,6 +77,8 @@ public sealed class SavedOutfit
     public Dictionary<int,DyePair> Dyes { get; set; } = new();
     public string Collection { get; set; } = "";
     public LinkedShape? Shape { get; set; }
+    public OutfitFit Fit { get; set; }
+    public string Angle { get; set; } = "current";
     public DateTime MadeUtc { get; set; } = DateTime.UtcNow;
 }
 
@@ -100,9 +119,10 @@ internal sealed record Garment(string Id, PartKey Key, PartKey Family, string Na
 {
     internal string StorageKey { get; } = Key.ToString();
     // Framework-thread display metadata. Not part of wardrobe permissions or the saved outfit.
+    internal VisualSignature Vision { get; set; } = VisualSignature.Empty;
     internal Swatch[] Colors { get; set; } = [];
     internal string[] Suggestions { get; } = WardrobeReview.Suggest(Name, Kind, Tags);
-    internal bool Matches(string term, StylePreferences p) => Search.Contains(term, StringComparison.Ordinal) ||
+    internal bool Matches(string term, StylePreferences p, bool visual=false) => visual && Vision.Tags.Any(t=>t==term || VisualSignature.Label(t).Equals(term,StringComparison.OrdinalIgnoreCase)) || Search.Contains(term, StringComparison.Ordinal) ||
         Label(p).Contains(term, StringComparison.OrdinalIgnoreCase) || Suggestions.Contains(term);
     internal string Search { get; } = string.Join(' ', Name, Author, ShelfName, Kind, Shelf, string.Join(' ', Tags)).ToLowerInvariant();
     internal bool Fits(int slot) => (SlotsMask & Slots.Bit(slot)) != 0;
@@ -116,6 +136,9 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
     internal Dictionary<int,ulong> BaseItems { get; init; } = new();
     internal Dictionary<int,DyePair> Dyes { get; init; } = new();
     internal LinkedShape? Shape { get; init; }
+    internal OutfitFit Fit { get; init; }
+    internal bool RequiresForma=>Shape!=null || Fit!=default;
+    internal string Angle { get; init; } = "current";
     internal string Collection { get; init; } = "";
     // Explicit overrides only. All other groups follow the player's current settings.
     internal Dictionary<string, Dictionary<string,string[]>> Options { get; init; } = new();
@@ -125,7 +148,7 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
     {
         if (ReferenceEquals(this,other)) return true;
         if (Pieces.Length!=other.Pieces.Length || !Pieces.All(other.Pieces.Contains) ||
-            Shape?.Id!=other.Shape?.Id || Shape?.Revision!=other.Shape?.Revision ||
+            Fit!=other.Fit || Shape?.Id!=other.Shape?.Id || Shape?.Revision!=other.Shape?.Revision ||
             BaseItems.Count!=other.BaseItems.Count || Dyes.Count!=other.Dyes.Count || Options.Count!=other.Options.Count ||
             !BaseItems.All(k=>other.BaseItems.TryGetValue(k.Key,out var value) && value==k.Value) ||
             !Dyes.All(k=>other.Dyes.TryGetValue(k.Key,out var value) && value==k.Value)) return false;
@@ -165,7 +188,7 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
     internal SavedOutfit Save() => new()
     {
         Name = Title,
-        Note = Reason, Shape = Shape, Collection = Collection,
+        Note = Reason, Shape = Shape, Collection = Collection, Angle=Angle, Fit=Fit,
         Dyes = Dyes.Where(k => Pieces.Any(p => p.Slot == k.Key)).ToDictionary(),
         BaseItems = BaseItems.Where(k => Pieces.Any(p => p.Slot == k.Key)).ToDictionary(),
         Options = Options.Where(k => Pieces.Any(p => p.Key.Mod == k.Key))
@@ -175,7 +198,7 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
     internal static Ensemble? Restore(SavedOutfit? saved)
     {
         if (saved?.Pieces is not { Count: >= 1 and <= 10 }) return null;
-        if (saved.Options?.Any(m=>m.Value==null || m.Value.Any(g=>g.Value==null || g.Value.Any(v=>v==null)))==true ||
+        if (!saved.Fit.Valid || saved.Options?.Any(m=>m.Value==null || m.Value.Any(g=>g.Value==null || g.Value.Any(v=>v==null)))==true ||
             saved.Shape is { } shape && (shape.Id==Guid.Empty || shape.Revision<1 || string.IsNullOrWhiteSpace(shape.Name))) return null;
         var list = new List<Pick>();
         foreach (var (slot, text) in saved.Pieces.OrderBy(p => p.Key))
@@ -185,14 +208,15 @@ internal sealed record Ensemble(string Title, string Reason, Pick[] Pieces)
         }
         return new(saved.Name ?? "", saved.Note ?? "", list.ToArray())
             { Options = saved.Options ?? new(), BaseItems = saved.BaseItems ?? new(),
-                Dyes = saved.Dyes ?? new(), Shape = saved.Shape, Collection = saved.Collection ?? "" };
+                Dyes = saved.Dyes ?? new(), Shape = saved.Shape, Collection = saved.Collection ?? "",
+                Fit=saved.Fit, Angle = Lookbook.Angle(saved.Angle) ? saved.Angle : "current" };
     }
 }
 
 internal sealed record WornItem(int Slot, PartKey? Key, string Name, bool Tried);
 internal sealed record ChoicePage(Garment[] Results, int Total);
 internal sealed record SearchFilter(string Query = "", string Shelf = "", int Slot = -1, bool Favorites = false,
-    bool Sets = false, bool Excluded = false, bool Newest = false, string SameSet = "", string Color = "");
+    bool Sets = false, bool Excluded = false, bool Newest = false, string SameSet = "", string Color = "", string Similar = "", bool Visual = false);
 
 internal static class Words
 {

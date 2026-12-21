@@ -6,11 +6,12 @@ using FormaCloset.Wear;
 namespace FormaCloset.Connection;
 
 internal readonly record struct FormaAccess(bool Available, bool Shapes, bool Active, bool Views, bool Angles, bool Edits,
-    bool Face, bool FaceAngles, bool Features, string? ViewGrant);
+    bool Face, bool FaceAngles, bool Features, string? ViewGrant,bool Fit=false,bool Scan=false);
 internal sealed class FormaBridge(Func<string,string> invoke)
 {
     private string? _lease;
     private LinkedShape? _shape;
+    private OutfitFit _fit;
     private long _nextRefresh;
     private long _nextStatus;
     private FormaAccess _status;
@@ -42,7 +43,7 @@ internal sealed class FormaBridge(Func<string,string> invoke)
             : [];
         return _status = Yes(state,"ok") && state["protocol"]?.ToString()=="1"
             ? new(true,Yes(state,"shapes"),Yes(state,"editor"),Yes(state,"body"),Yes(state,"angles"),Yes(state,"edits"),
-                Yes(state,"face"),Yes(state,"faceAngles"),Yes(state,"features"),state["viewGrant"]?.ToString())
+                Yes(state,"face"),Yes(state,"faceAngles"),Yes(state,"features"),state["viewGrant"]?.ToString(),Yes(state,"fit"),Yes(state,"scan"))
             : default;
     }
 
@@ -74,17 +75,49 @@ internal sealed class FormaBridge(Func<string,string> invoke)
         };
     }
 
-    internal string? Begin(LinkedShape? shape)
+    internal string? Begin(LinkedShape? shape,OutfitFit fit=default)
     {
-        if (shape==null) { End(); return null; }
-        if (_lease!=null && _shape==shape) return Refresh(true) ? null : "lease_lost";
-        var reply=Call(new{op="preview", id=shape.Id.ToString("N"),revision=shape.Revision,lease=_lease});
+        if (shape==null && fit==default) { End(); return null; }
+        if (!fit.Valid)return "invalid_fit";
+        if (fit!=default && !Status().Fit)return "fit_disabled";
+        if (_lease!=null && _shape==shape && _fit==fit) return Refresh(true) ? null : "lease_lost";
+        var reply=fit==default?Call(new{op="preview", id=shape!.Id.ToString("N"),revision=shape.Revision,lease=_lease})
+            :Call(new{op="previewFit",id=shape?.Id.ToString("N"),revision=shape?.Revision,lease=_lease,fit=fit.Controls});
         if (!Yes(reply,"ok") || !Guid.TryParseExact(reply["lease"]?.ToString(),"N",out var lease))
             return reply["error"]?.ToString() ?? "forma_unavailable";
         _shape=shape;
+        _fit=fit;
         _lease=lease.ToString("N");
         _nextRefresh=Environment.TickCount64+1500;
         return null;
+    }
+
+    internal string? StartScan()
+    {
+        if(!Status(true).Scan)return null;
+        var reply=Call(new{op="fitScan",lease=_lease});
+        return Yes(reply,"ok") && Guid.TryParseExact(reply["ticket"]?.ToString(),"N",out var token)?token.ToString("N"):null;
+    }
+
+    internal string ReadScan(string ticket,out FitContact[] contacts)
+    {
+        contacts=[];
+        var reply=Call(new{op="fitScan",lease=_lease,ticket});
+        if(!Yes(reply,"ok"))return "unavailable";
+        if(Yes(reply,"pending"))return "checking";
+        if(reply["regions"] is not JsonArray {Count:<=50} regions ||
+            !int.TryParse(reply["meshes"]?.ToString(),out var meshes) || meshes<2)return "unavailable";
+        var list=new List<FitContact>();
+        foreach(var entry in regions.OfType<JsonObject>())
+        {
+            string? area=entry["area"]?.ToString();
+            if(area is not ("chest" or "hips" or "waist" or "thighs" or "tail") ||
+                !int.TryParse(entry["slot"]?.ToString(),out var slot) || Slots.Bit(slot)==0 ||
+                !int.TryParse(entry["points"]?.ToString(),out var points) || points is <1 or >5000000)return "unavailable";
+            list.Add(new(slot,area,points));
+        }
+        contacts=list.ToArray();
+        return Yes(reply,"limited")?"partial":"done";
     }
 
     internal bool Refresh(bool force=false)
@@ -105,6 +138,7 @@ internal sealed class FormaBridge(Func<string,string> invoke)
         if (!Yes(reply,"ok")) return false;
         _lease=null;
         _shape=null;
+        _fit=default;
         entry.ShapeAfter=shape;
         if (Guid.TryParseExact(reply["previous"]?.ToString(),"N",out var before) &&
             int.TryParse(reply["previousRevision"]?.ToString(),out var revision))
@@ -124,6 +158,7 @@ internal sealed class FormaBridge(Func<string,string> invoke)
         if (_lease!=null) Call(new{op="release",lease=_lease});
         _lease=null;
         _shape=null;
+        _fit=default;
         _nextStatus=0;
     }
 }

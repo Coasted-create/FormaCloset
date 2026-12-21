@@ -31,7 +31,7 @@ Locks are enforced for all pieces a package may affect. Add a specific garment t
 
 ## One chat for character and clothing
 
-Open `/forma closet` to manage the wardrobe permission. Open `/formacloset setup` to prepare the **2.0** Closet assistant workspace. No second workspace is required for combined requests. A previously generated 1.x project keeps its original tools.
+Open `/forma closet` to manage the wardrobe permission. Open `/formacloset setup` to prepare the **2.8** Closet assistant workspace. No second workspace is required for combined requests. Regenerate older workspaces to include the new tool fields.
 
 | Request | What to enable |
 | --- | --- |
@@ -60,23 +60,31 @@ A linked preset pauses the current draft. It never writes the preset back into C
 | Tool | Purpose |
 | --- | --- |
 | `closet_status` | Read session, revision, eligible counts, locks, worn pieces, draft, permissions and the current chat's proposals. Check which card is selected and which is actually being previewed. |
-| `closet_search` | Search by words, shelf, technical slot, newest, favorites, sets or a specific item's set. With photos enabled, use `color` for one of the preview color families. Use offset to page through up to 40 results at a time. |
+| `closet_search` | Search by words, shelf, technical slot, newest, favorites, sets or a specific item's set. With photos enabled, use `color` for a color family or `similar` with a known garment ID. Use offset to page through up to 40 results at a time. |
 | `closet_photos` | Request eligible thumbnails by item ID with photo permission. |
 | `closet_saved` | Read compatible Forma Closet saves, ten per page. The private suggestion history is excluded. |
-| `closet_ideas` | Generate local combinations from actual sets, tags, preferences and a seed. |
-| `closet_propose` | Post one to three distinct named outfits with reasons. Include all draft items. |
+| `closet_ideas` | Generate combinations from sets, preferences, a seed and optional `occasion`, `aesthetic`, `anchor` or `slot`. |
+| `closet_propose` | Post one to three distinct named outfits with reasons. Include all draft items. Each outfit can carry a `shape`, `shapeRevision`, `fit` and `angle`. |
 | `closet_preview` | Request a temporary preview for the current board and choice 1, 2 or 3. |
 | `closet_revert` | End the current assistant preview. |
 | `closet_recall` | Show a saved look by its one-based position in `closet_saved`. Add the page offset to the position within the page. |
 | `closet_options` | Read base versions, dye channels and 12 groups per page. Supply a board and choice to inspect overrides. |
-| `closet_configure` | Replace, add or remove a slot. Set a version, option groups, stain IDs, a palette or a shape revision. An active assistant try-on updates immediately. |
+| `closet_configure` | Replace, add or remove a slot. Set a version, groups, stains, palette, angle, shape revision or temporary fit. An active assistant try-on updates immediately. |
 | `closet_palette` | List actual game stains and six coordinated palettes. Filter by name or hex. |
-| `closet_inspect` | Review slot overlap, mod conflicts, body choices and observed equipment after redraw. This is a metadata check. |
+| `closet_inspect` | Review slot overlap, mod conflicts, body choices and observed equipment after redraw. Use `scan` once for a pose check on a settled assistant preview. Poll without it for results, corrections and `review`. |
 | `closet_shapes` | List enabled whole-character presets from Forma, up to 40 per page. |
 | `closet_view` | Receive one authorized JPEG crop. Scope defaults to body. Face and detail crops need matching Forma permissions. |
 | `closet_designer` | Get Forma status or controls, request a temporary edit or undo the last unchanged assistant step. Use both sets of session and revision tokens. |
 
 Start with `closet_status`. Use the session and revision in every other request. After a proposal, use the returned board and revision. Refresh status when a revision changes, a redraw finishes or a request times out. Verify the current state before retrying a change. The server has no tool for permanent commits or general commands. Version and toggle edits apply to a proposal or to the current assistant try-on. The player can take over by changing settings manually.
+
+### Visual review
+
+1. Check `closet_status` for current permissions. `closet_ideas` accepts occasions such as `evening` or `winter` and aesthetics such as `elegant` or `street`. Use `slot` for a single garment and `anchor` for a piece to build around.
+2. Use `closet_propose` and ask for `closet_preview` only if authorized. Wait for the redraw and inspect the result. A look can carry an exact saved Forma revision plus temporary fit. With `access.outfitFit` enabled, send integer slider hundredths between −25 and 25 for `chest`, `waist`, `hips`, `thighs` or `tail`. Zero clears that offset.
+3. Request `closet_inspect` with `scan` set to true, then poll without that flag. Treat unavailable scans and partial results as inconclusive. An equipment match cannot confirm that a garment looks right. Use `closet_view` for permitted game views of the active outfit. Available angle values include `current`, `front`, `frontleft`, `left`, `right` and `back`.
+4. Read `review.view` from a new inspection. To make a visual correction, send it as `view` with a short `observation` and the proposed change to `closet_configure`. The token expires after two minutes or a change to the preview, revision or permissions. Request a fresh view after the redraw. Never reuse earlier images as evidence for a new revision.
+5. Stop at the requested limit or when `review.remaining` reaches zero. The session budget also counts live edits without an observation. Switching boards does not refill it. The player can set the limit from zero to eight, reset it locally or revoke preview permission. Keep and saving remain local user actions.
 
 **Example refinement.** Call `closet_options` first. If version 2 and choice 1 of group 3 are the requested combination, pass `changes` as `[{"slot":"body","version":2,"options":[{"group":3,"values":[1]}]}]` to `closet_configure` with the latest session, revision, board and choice. Use `version=0` for automatic and `automatic=true` in a group to restore its default handling. An empty values list only works for a multi-select group. A palette overrides individual dyes within the same request. Use `shape=none` to unlink a shape.
 

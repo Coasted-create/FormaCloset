@@ -13,9 +13,11 @@ public sealed class GameState : IDisposable
     private readonly IClientState _clientState;
     private readonly ICondition _condition;
 
-    public GameState(IObjectTable objects, IClientState clientState, ICondition condition)
+    private readonly IDataManager? _data;
+    public GameState(IObjectTable objects, IClientState clientState, ICondition condition,IDataManager? data=null)
     {
         _objects     = objects;
+        _data        = data;
         _clientState = clientState;
         _condition   = condition;
         Pace         = new IpcPace(Clock);
@@ -72,6 +74,31 @@ public sealed class GameState : IDisposable
                 return false;
             }
         }
+    }
+
+    // Read on the framework thread, once a second while the wardrobe is open.
+    // Unknown values deliberately fail to match any specific rule.
+    internal unsafe Styling.DressContext DressContext()
+    {
+        if(_data==null || Loading || GPosing || InCutscene || Zoning || _objects.LocalPlayer is not { } player)return default;
+        try
+        {
+            var territory=_clientState.TerritoryType;
+            var job=player.ClassJob;
+            string jobName=job.ValueNullable is { } row ? row.Abbreviation.ExtractText() : "";
+            string location=_data.GetExcelSheet<Lumina.Excel.Sheets.TerritoryType>().TryGetRow(territory,out var zone)
+                ? zone.PlaceName.ValueNullable?.Name.ExtractText() ?? "" : "";
+            var weather=FFXIVClientStructs.FFXIV.Client.Game.WeatherManager.Instance();
+            byte id=weather!=null ? weather->WeatherId : (byte)0;
+            string sky=id!=0 && _data.GetExcelSheet<Lumina.Excel.Sheets.Weather>().TryGetRow(id,out var current)
+                ? current.Name.ExtractText() : "";
+            string activity=_condition[ConditionFlag.Swimming] || _condition[ConditionFlag.Diving] ? "swim" :
+                _condition[ConditionFlag.Fishing] ? "fish" : _condition[ConditionFlag.Gathering] ? "gather" :
+                _condition[ConditionFlag.Crafting] ? "craft" : _condition[ConditionFlag.Performing] ? "perform" :
+                _condition[ConditionFlag.Mounted] ? "ride" : "roam";
+            return new(job.RowId,territory,id,activity,jobName,location,sky);
+        }
+        catch{return default;}
     }
 
     public bool LoggedIn

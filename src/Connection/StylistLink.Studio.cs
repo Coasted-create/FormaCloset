@@ -10,16 +10,34 @@ internal sealed partial class StylistLink
     // suggestion history. No client can request/read these pinned pictures.
     private sealed record LocalShot(Ensemble Look,string Angle,string Grant,long Revision,long Expires);
     private LocalShot? _queuedShot;
+    private static readonly string[] InspectionAngles=["front","left","back"];
+    private Ensemble? _series;
+    private int _seriesIndex;
+    private long _seriesNext, _seriesRev;
+    internal bool SeriesRunning=>_series!=null;
+
+    internal void InspectAngles(Ensemble look)
+    {
+        if(Capturing || _relay!=null || !Forma.Angles || !Forma.Views || Forma.ViewGrant is not {Length:32} grant ||
+            !_desk.CanKeep || !ReferenceEquals(_desk.PreviewSettings,look))return;
+        ClearStudioViews();
+        _grant=grant;
+        _series=look;
+        _seriesIndex=0;
+        _seriesRev=_desk.Revision;
+        _seriesNext=Environment.TickCount64;
+    }
     private readonly List<StudioShot> _studioShots=[];
     private string? _grant;
     internal IReadOnlyList<StudioShot> StudioViews => _studioShots;
-    internal bool Capturing => _queuedShot!=null || _relay?.Local!=null;
+    internal bool Capturing => _series!=null || _queuedShot!=null || _relay?.Local!=null;
     internal string? StudioError { get; private set; }
 
     internal void ClearStudioViews()
     {
         if (_relay?.Local!=null) CancelRelay("closed");
         _queuedShot=null;
+        _series=null;
         _studioShots.Clear();
         _grant=null;
         StudioError=null;
@@ -45,6 +63,19 @@ internal sealed partial class StylistLink
     {
         if (_grant!=null && (!Forma.Views || Forma.ViewGrant!=_grant || !_desk.Room.Ready))
         { ClearStudioViews(); return; }
+        if(_series!=null)
+        {
+            if(StudioError!=null || !Forma.Angles || _desk.Revision!=_seriesRev ||
+                !ReferenceEquals(_desk.PreviewSettings,_series) || !_desk.CanKeep)
+            {
+                if(_relay?.Local!=null)CancelRelay("view_or_wardrobe_changed");
+                _series=null;_queuedShot=null;
+                StudioError??="view_or_wardrobe_changed";
+                return;
+            }
+            if(_relay!=null || Environment.TickCount64<_seriesNext)return;
+            _queuedShot=new(_series,InspectionAngles[_seriesIndex],_grant!,_seriesRev,Environment.TickCount64+11000);
+        }
         if (_queuedShot is not { } shot) return;
         _queuedShot=null;
         if (_relay!=null || !ValidLocal(shot) || _desk.Room.Forma is not { } bridge)
@@ -67,5 +98,10 @@ internal sealed partial class StylistLink
             _studioShots.Add(shot);
         }
         else _studioShots[index]=shot;
+        if(_series!=null)
+        {
+            if(++_seriesIndex>=InspectionAngles.Length)_series=null;
+            else _seriesNext=Environment.TickCount64+2100;
+        }
     }
 }

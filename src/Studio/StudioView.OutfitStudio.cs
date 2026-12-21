@@ -53,8 +53,14 @@ internal sealed partial class StudioView
         var active=_desk.PreviewSettings;
         if (ActionButton("pinLook",_link.Capturing ? T("Capturing…","Aufnahme…") : T("Pin try-on","Anprobe anheften"),
             Fa.Camera,0,true,_desk.CanKeep && active!=null && !_link.Capturing)) _link.PinStudioView(active!,_viewAngle);
-        Hint(T("Captures the equipped outfit, including nearby scene details. Stays in memory. No upload.",
-            "Nimmt das getragene Outfit samt Umgebung auf. Bleibt im Speicher. Kein Upload."));
+        Hint(T("Captures the equipped outfit, including nearby scene details. Only Save to lookbook stores it on disk. No upload.",
+            "Nimmt das getragene Outfit samt Umgebung auf. Nur Ins Fotobuch speichert es lokal. Kein Upload."));
+        if(access.Angles && active!=null && !_link.Capturing &&
+            ActionButton("threeAngles",T("Inspect front, side and back","Vorne, seitlich und hinten prüfen"),Fa.Camera,0,false,_desk.CanKeep))
+            _link.InspectAngles(active);
+        if(access.Angles && active!=null)
+            Hint(T("Replaces the current pins. Captures three angles and restores the camera after each one.",
+                "Ersetzt die angehefteten Bilder. Nimmt drei Blickwinkel auf und stellt die Kamera jeweils zurück."));
         var views=_link.StudioViews;
         if (views.Count>0 || _link.Capturing)
         {
@@ -70,6 +76,11 @@ internal sealed partial class StudioView
             Label(T("Capture current try-on · ","Aktuelle Anprobe · ")+active.Title,Muted);
         else Wrap(T("Try a look on first. Pin up to three views locally. Closing the window clears them.",
             "Probiere zuerst ein Outfit an. Bis zu drei lokale Ansichten werden beim Schließen gelöscht."),Faint);
+        DrawPhotos(views);
+    }
+
+    private void DrawPhotos(IReadOnlyList<StudioShot> views)
+    {
         if (views.Count==0) return;
         var col=(Width-(views.Count-1)*Spacing)/views.Count;
         var box=new Vector2(col,Math.Clamp(col*1.6f*_studioScale,180*S,600*S));
@@ -140,6 +151,7 @@ internal sealed partial class StudioView
 
     private void OutfitStudio()
     {
+        StudioHeader();
         var looks = _desk.Board;
         if (looks.Length == 0 && Active() is { } draft) looks = [draft];
         if (looks.Length == 0)
@@ -157,6 +169,11 @@ internal sealed partial class StudioView
         var index = Math.Clamp(_desk.Selected,0,looks.Length-1);
         var selected = looks[index];
         var effective = ReferenceEquals(selected,_desk.Preview) ? _desk.PreviewSettings! : selected;
+        if(!ReferenceEquals(_angleLook,selected.Pieces))
+        {
+            _angleLook=selected.Pieces;
+            _viewAngle=selected.Angle;
+        }
         if (looks.Length>1)
         {
             var width = (Width-(looks.Length-1)*Spacing)/looks.Length;
@@ -186,7 +203,9 @@ internal sealed partial class StudioView
         ImGui.SliderFloat(T("Zoom","Zoom"),ref _studioScale,.55f,1.8f,"%.2f ×",ImGuiSliderFlags.AlwaysClamp);
         Wrap(T("Garment previews show the source art. Try on to check the actual fit, options and dyes.",
             "Bilder zeigen das Ausgangsmodell. Prüfe Passform, Optionen und Farben durch Anprobieren."), Faint);
+        RecipeShare(effective);
         ShapePicker(effective);
+        FitEditor(effective);
         CompareShots();
         var shown = _single ? [selected] : looks;
         var col = (Width - (shown.Length-1)*Spacing) / shown.Length;

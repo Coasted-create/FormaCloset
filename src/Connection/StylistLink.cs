@@ -46,6 +46,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         CancelRelay("permissions_changed");
         AllowPhotos = photos;
         AllowPreview = preview;
+        if(!preview)ClearEvidence();
         if (!preview && _desk.RemotePreview) _desk.Revert(true);
         _desk.Changed();
     }
@@ -81,6 +82,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         _pipe = null;
         _session = LastTool = "";
         _ownBoard = 0;
+        ResetReviews();
         _last = _lastEdit = _opened = Calls = 0;
         AllowPhotos = AllowPreview = AllowShapes = AllowDesign = AllowViews = false;
         CancelRelay("disabled");
@@ -199,7 +201,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
     {
         id = g.Id, name = g.Name, maker = g.Author, shelf = g.Shelf, kind = g.Kind,
         slots = SlotNames(g.SlotsMask), packageSlots = SlotNames(g.PackageMask), favorite = g.Favorite(Prefs),
-        tags = g.Tags, inferred = g.Suggestions,
+        tags = g.Tags, inferred = g.Suggestions, visualTags=AllowPhotos?g.Vision.Tags:[],
         preference = StyleMemory.Affinity(g,Prefs) switch { < 0 => "less", > 0 => "more", _ => "neutral" },
         notes = g.Label(Prefs), bodyTag = g.Fit.ToString().ToLowerInvariant(),
         set = Index.IsSet(g), variations = g.VersionCount, photo = AllowPhotos && _desk.Room.Photo(g.Key) != null,
@@ -215,6 +217,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
     private object Look(Ensemble look) => new
     {
         title = look.Title, reason = look.Reason, items = look.Pieces.Select(DescribePick),
+        angle=look.Angle, fit=CanFit && look.Fit!=default?look.Fit.Controls:null,
         shape = AllowShapes && Forma.Shapes && look.Shape is { } s
             ? new { id=s.Id.ToString("N"),revision=s.Revision,name=s.Name } : null,
         configuredGroups = look.Options.Values.Sum(o=>o?.Count ?? 0),
@@ -239,7 +242,8 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         return Json(new
         {
             ok = true, session = _session, revision = _desk.Revision, ready,
-            access = new { photos = AllowPhotos, preview = AllowPreview, canPreview, canRevert = _desk.RemotePreview,
+            review=ReviewState(_desk.Preview),
+            access = new { outfitFit=CanFit, photos = AllowPhotos, preview = AllowPreview, canPreview, canRevert = _desk.RemotePreview,
                 shapes=AllowShapes && Forma.Shapes, characterViews=AllowViews && Forma.Views,
                 angles=AllowViews && Forma.Views && Forma.Angles, designer=AllowDesign && Forma.Edits,
                 faceViews=AllowViews && Forma.Face, faceAngles=AllowViews && Forma.FaceAngles, features=AllowViews && Forma.Features },
@@ -247,6 +251,8 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
             previewColors = AllowPhotos ? eligible.SelectMany(g=>g.Colors).GroupBy(c=>c.Name)
                 .Select(g=>new {name=g.Key, count=g.Count()}).OrderByDescending(g=>g.count).ToArray() : [],
             busy = _desk.Room.Busy, preview = _desk.RemotePreview ? "assistant" : _desk.HasPreview ? "manual" : "none",
+            occasion=_desk.Intent.Occasion, aesthetic=_desk.Intent.Aesthetic,
+            requestedSlot=_desk.Intent.Slot<0?"":Slots.Names[_desk.Intent.Slot],
             failed = _desk.Room.Failed, eligible = eligible.Length, brief = Prefs.Brief, avoid = Prefs.Avoid,
             locked = SlotNames(_desk.Locks), draftOk, draft = draftOk ? _desk.Draft.Select(DescribePick).ToArray() : [],
             wearing = ready ? _desk.Worn.Where(w => w.Key != null && Index.ByKey.TryGetValue(w.Key.Value, out var g) && Allowed(g,true))
@@ -260,9 +266,11 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
 
     private string Search(JsonElement a)
     {
-        Only(a, "session","revision","query","shelf","slot","favorite","sets","sameSet","newest","offset","limit","color");
+        Only(a, "session","revision","query","shelf","slot","favorite","sets","sameSet","newest","offset","limit","color","similar");
         var color = Read(a,"color",16,"");
-        if (color!="" && !AllowPhotos) return Bad("photos_disabled");
+        var similar=Read(a,"similar",32,"");
+        if ((similar!="" || color!="") && !AllowPhotos) return Bad("photos_disabled");
+        if (similar!="" && (!Index.ById.TryGetValue(similar,out var source) || !Allowed(source)))return Bad("unavailable_item");
         if (color!="" && !PreviewPalette.Families.Contains(color)) return Bad("invalid_color");
         var name = Read(a,"slot",16,"");
         var slot = Slots.Of(name);
@@ -272,7 +280,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         var set = Read(a,"sameSet",32,"");
         if (set != "" && (!Index.ById.TryGetValue(set, out var key) || !Allowed(key))) return Bad("unavailable_item");
         var page = Index.Search(new(Read(a,"query",120,""),Read(a,"shelf",56,""),slot,Flag(a,"favorite"),
-            Flag(a,"sets"),false,Flag(a,"newest"),set,color), Prefs,_desk.Locks,true,offset,limit);
+            Flag(a,"sets"),false,Flag(a,"newest"),set,color,similar,AllowPhotos), Prefs,_desk.Locks,true,offset,limit);
         return Json(new { ok = true, revision = _desk.Revision, total = page.Total, offset, items = page.Results.Select(Describe) });
     }
 
@@ -308,8 +316,15 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
 
     private string Ideas(JsonElement a)
     {
-        Only(a,"session","revision","query","seed");
-        var suggestions = OutfitMixer.Make(Index, Prefs, _desk.Locks, _desk.Draft, Read(a,"query",120,""),3,Int(a,"seed",0,999999,0),AllowPhotos);
+        Only(a,"session","revision","query","seed","occasion","aesthetic","slot","anchor");
+        var selected=_desk.Intent;
+        var slot=Read(a,"slot",16,selected.Slot<0?"":Slots.Names[selected.Slot]);
+        var intent=new StylistIntent(Read(a,"occasion",20,selected.Occasion),Read(a,"aesthetic",20,selected.Aesthetic),Slots.Of(slot));
+        if(!intent.Valid || slot!="" && intent.Slot<0)return Bad("invalid_intent");
+        var id=Read(a,"anchor",32,"");
+        Garment? anchor=null;
+        if(id!="" && (!Index.ById.TryGetValue(id,out anchor) || !Allowed(anchor)))return Bad("unavailable_item");
+        var suggestions = _desk.Ideas(Read(a,"query",120,""),Int(a,"seed",0,999999,0),AllowPhotos,intent,anchor);
         return Json(new { ok = true, revision = _desk.Revision, outfits = suggestions.Select(Look) });
     }
 
@@ -328,7 +343,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         var looks = new List<Ensemble>();
         foreach (var look in ArrayOf(a,"outfits",3))
         {
-            Only(look,"title","reason","items");
+            Only(look,"title","reason","items","shape","shapeRevision","fit","angle");
             var picks = new List<Pick>();
             foreach (var row in ArrayOf(look,"items",10))
             {
@@ -338,8 +353,10 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
                 if (!g.Fits(slot)) return Bad("invalid_slot");
                 picks.Add(new(g.Key,slot));
             }
-            looks.Add(new(Words.Plain(Read(look,"title",60),60), Words.Plain(Read(look,"reason",280),280),
-                picks.OrderBy(p => p.Slot).ToArray()));
+            var candidate=new Ensemble(Words.Plain(Read(look,"title",60),60),Words.Plain(Read(look,"reason",280),280),
+                picks.OrderBy(p=>p.Slot).ToArray());
+            if(Dressing(look,ref candidate) is { } why)return Bad(why);
+            looks.Add(candidate);
         }
         if (_desk.Present(looks.ToArray(),Origin.Assistant) is { } error) return Bad(error);
         _ownBoard = _desk.BoardId;
@@ -353,6 +370,7 @@ internal sealed partial class StylistLink(OutfitDesk desk) : IDisposable
         if (!CurrentBoard || _desk.BoardId != Int(a,"board",1,int.MaxValue)) return Bad("stale_board");
         int idx = Int(a,"choice",1,3)-1;
         if (idx >= _desk.Board.Length) return Bad("invalid_choice");
+        if (_desk.Board[idx].Fit!=default && !CanFit)return Bad("fit_disabled");
         if (_desk.Board[idx].Shape != null && (!AllowShapes || !Forma.Shapes)) return Bad("shapes_disabled");
         if (Environment.TickCount64 - _lastEdit < 900) return Bad("busy");
         if (_desk.Try(_desk.Board[idx],true) is { } problem) return Bad(problem);

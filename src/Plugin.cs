@@ -97,7 +97,7 @@ public sealed class Plugin : IDalamudPlugin
             var pluginConfigs = pi.ConfigFile.DirectoryName ?? Path.GetDirectoryName(configDir) ?? configDir;
 
             Ipc     = new Ipc(pi);
-            _game   = new GameState(objects, clientState, condition);
+            _game   = new GameState(objects, clientState, condition,data);
             _items  = new ItemIndex(data, log);
             Library = new ModLibrary(Ipc, _items, log, configDir, pluginConfigs, _game.Player, MyBody, new Detect.Detector());
 

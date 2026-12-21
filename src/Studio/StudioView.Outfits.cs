@@ -106,8 +106,42 @@ internal sealed partial class StudioView
         else { ResetFilters(); _slot = slot; Navigate(Section.Wardrobe); }
     }
 
+    private void IntentPicker()
+    {
+        float col=Math.Max(1,(Width-2*Spacing)/3);
+        string Field(string id,string hint,string value,IEnumerable<string> options)
+        {
+            ImGui.SetNextItemWidth(col);
+            if(ImGui.BeginCombo(id,value==""?hint:StylistIntent.Label(value)))
+            {
+                if(ImGui.Selectable(hint,value==""))value="";
+                foreach(var key in options)
+                    if(ImGui.Selectable(StylistIntent.Label(key),key==value))value=key;
+                ImGui.EndCombo();
+            }
+            ImGui.SameLine();
+            return value;
+        }
+        var old=_desk.Intent;
+        string occasion=Field("##occasion",T("Occasion","Anlass"),old.Occasion,StylistIntent.Events.Keys);
+        string style=Field("##aesthetic",T("Aesthetic","Ästhetik"),old.Aesthetic,StylistIntent.Aesthetics.Keys);
+        int slot=old.Slot;
+        ImGui.SetNextItemWidth(col);
+        var all=T("Whole outfit","Ganzes Outfit");
+        if(ImGui.BeginCombo("##requestSlot",slot<0?all:Slots.Label(slot)))
+        {
+            if(ImGui.Selectable(all,slot<0))slot=-1;
+            for(int i=0;i<Slots.Names.Length;i++)
+                if(ImGui.Selectable(Slots.Label(i),slot==i))slot=i;
+            ImGui.EndCombo();
+        }
+        _desk.Intent=new(occasion,style,slot);
+        if(_desk.Intent!=old)_desk.Changed();
+    }
+
     private void Stylist()
     {
+        IntentPicker();
         var width = Width;
         var h = ImGui.GetFrameHeight();
         var mixW = Math.Min(156*S, width*.38f);
@@ -162,7 +196,14 @@ internal sealed partial class StudioView
         ImGui.Spacing();
         _theme.HeadingText(Short(look.Title, Width*.76f));
         if (look.Reason.Length > 0) Wrap(look.Reason);
+        if(_desk.RemotePreview && ReferenceEquals(_desk.Preview,look))
+        {
+            Label(T("Live corrections","Live-Korrekturen")+$" · {_link.LiveEdits} / {_link.ReviewLimit}",Muted);
+            if(_link.Observations.LastOrDefault() is { } observation)
+                Wrap(T("Stylist review · ","Stylistenprüfung · ")+observation,Accent);
+        }
         ShapePicker(ReferenceEquals(look,_desk.Preview) ? _desk.PreviewSettings! : look);
+        FitEditor(ReferenceEquals(look,_desk.Preview) ? _desk.PreviewSettings! : look);
         Feedback(look);
         CheckOutfit(ReferenceEquals(look,_desk.Preview) ? _desk.PreviewSettings! : look);
         if (ReferenceEquals(look,_desk.Preview) && _desk.PreviewSettings is { } current) OutfitDyes(current);
@@ -239,6 +280,7 @@ internal sealed partial class StudioView
         if (ActionButton("history",T("History","Verlauf"),Fa.History,w,_shelfView == Origin.History)) Choose(Origin.History);
         ImGui.SameLine();
         if (ActionButton("previous","Mod Closet 2",Fa.None,w,_shelfView == Origin.Previous)) Choose(Origin.Previous);
+        if (_shelfView == Origin.Saved) AssignmentPanel();
         if (_shelfView == Origin.Previous)
         {
             Wrap(T("Clothes only. Review each draft before saving it here. Colors, options and automatic gear changes stay in Mod Closet 2.",
@@ -287,8 +329,32 @@ internal sealed partial class StudioView
         }
     }
 
+    private (SavedOutfit Source,long Revision,RepairPlan Plan)? _repairs;
     private bool RepairRow(Ensemble look,int[] slots)
     {
+        if(_repair==null)return false;
+        if(_repairs is not { } last || last.Source!=_repair || last.Revision!=_desk.Revision)
+            _repairs=(_repair,_desk.Revision,_desk.SuggestRepair(look,_repair));
+        var plan=_repairs.Value.Plan;
+        if(plan.Matches.Length>0)
+        {
+            Label(T("Suggested replacements","Vorgeschlagener Ersatz"),Accent);
+            foreach(var m in plan.Matches)
+            {
+                var why=m.Restored ? T("matching item · settings checked","passendes Teil · Einstellungen geprüft")
+                    : m.SameItem ? T("review settings","Einstellungen prüfen") : T("similar item","ähnliches Teil");
+                Wrap($"{Slots.Label(m.Slot)} · {m.Item.Name} · {why}",Muted);
+            }
+            if(plan.Missing>0)Wrap($"{plan.Missing} "+T("still unavailable or locked","weiterhin nicht verfügbar oder gesperrt"),Gold);
+            if(ActionButton("repairAll",T("Copy suggestions to draft","Vorschläge in Entwurf kopieren"),Fa.Plus,0,
+                true,!_desk.HasPreview && !Room.Busy) && _desk.ApplyRepair(_repair,plan))
+            {
+                _repair=null;
+                _desk.Notice=T("Review the draft before saving a new outfit.","Prüfe den Entwurf vor dem Speichern.");
+                Navigate(Section.Wardrobe);
+                return true;
+            }
+        }
         Wrap(T("Choose a slot to find a replacement. This copies the available pieces into a new draft and leaves the original intact.",
             "Wähle einen Platz für Ersatz. Die verfügbaren Teile werden in einen neuen Entwurf kopiert. Das Original bleibt erhalten."),Muted);
         if (_desk.HasPreview) Wrap(T("End the current try-on first.","Beende zuerst die laufende Anprobe."),Gold);
@@ -355,7 +421,13 @@ internal sealed partial class StudioView
             if (remove && stored != null)
             {
                 if (_shelfView == Origin.History) _desk.History.Remove(stored);
-                else { Prefs.Saved.Remove(stored); _desk.Changed(true); }
+                else
+                {
+                    if(_desk.Photos?.Remove(stored.Id)==false){_desk.Problem("photo_storage");return false;}
+                    Prefs.Saved.Remove(stored);
+                    Prefs.Rules.RemoveAll(r=>r.Outfit==stored.Id);
+                    _desk.Changed(true);
+                }
                 _confirmDelete = null;
                 return true;
             }

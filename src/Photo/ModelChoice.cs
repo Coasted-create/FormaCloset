@@ -31,10 +31,12 @@ public static class ModelChoice
 {
     public readonly record struct Choice(string GamePath, int Race);
 
-    public static Choice? Choose(ModFiles files, Socket socket, int race)
+    public static Choice? Choose(ModFiles files, Socket socket, int race, int equippedSet = 0)
     {
-        var candidates = files.Models.Where(m => m.Socket == socket && m.On).ToList();
-        if (candidates.Count == 0)
+        var path = $"/e{equippedSet:D4}/";
+        var candidates = files.Models.Where(m => m.Socket == socket && m.On &&
+            (equippedSet<=0 || m.GamePath.Contains(path,StringComparison.OrdinalIgnoreCase))).ToList();
+        if (candidates.Count == 0 && equippedSet<=0)
             candidates = files.Models.Where(m => m.Socket == socket).ToList();
         if (candidates.Count == 0)
             return null;

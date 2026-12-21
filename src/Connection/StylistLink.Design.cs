@@ -10,20 +10,30 @@ internal sealed partial class StylistLink
     private static string Display(string text) => text.IndexOfAny(['\\','/']) >= 0 ? "(option)" : Words.Plain(text,96);
     private string Inspect(JsonElement a)
     {
-        Only(a,"session","revision","board","choice");
+        Only(a,"session","revision","board","choice","scan");
         if (!CurrentBoard || _desk.BoardId != Int(a,"board",1,int.MaxValue)) return Bad("stale_board");
         int idx = Int(a,"choice",1,3)-1;
         if (_desk.Board.ElementAtOrDefault(idx) is not { } look) return Bad("invalid_choice");
         if (Index.Validate(look.Pieces, Prefs, _desk.Locks) is { } issue) return Bad(issue);
         var trying = ReferenceEquals(_desk.Preview,look) && _desk.RemotePreview;
         if (ReferenceEquals(_desk.Preview,look) && !trying) return Bad("manual_preview_active");
+        if(Flag(a,"scan"))
+        {
+            if(!trying || !AllowPreview || !_desk.CanKeep)return Bad("no_assistant_preview");
+            if(_desk.ScanStatus!="checking" && !_desk.StartScan(AllowShapes && Forma.Shapes))return Bad("fit_unavailable");
+        }
         return Json(new { ok=true, revision=_desk.Revision, busy=_desk.Room.Busy, trying,
+            liveScan=trying && AllowShapes && Forma.Shapes ? _desk.ContactStatus:"idle",
+            intersections=trying && AllowShapes && Forma.Shapes
+                ?_desk.Contacts.Select(c=>new {slot=Slots.Names[c.Slot],area=c.Area,crossings=c.Points}).ToArray():[],
+            scan=trying?_desk.ScanStatus:"idle", poses=trying?_desk.Findings.Take(72).ToArray():[],
+            corrections=trying?_desk.Corrections(look).Take(12).Select(c=>new {slot=Slots.Names[c.Slot],type=c.Type,label=Display(c.Label)}).ToArray():[],
             warnings=_desk.Inspect(look,AllowShapes && Forma.Shapes).Select(r=>new { code=r.Code,
                 slot=r.Slot<0 ? null : Slots.Names[r.Slot], other=r.Other<0 ? null : Slots.Names[r.Other] }),
             items=look.Pieces.Select(p=>new {slot=Slots.Names[p.Slot], id=Index.ByKey[p.Key].Id,
-                channels=_desk.RulesFor(look,p).Channels,
+                presence=trying?_desk.Room.Presence(p.Slot):null, channels=_desk.RulesFor(look,p).Channels,
                 version=_desk.BaseFor(look,p) is { } item ? Display(item.Name) : null }),
-            fitIsEstimate=true, visualCheck=false });
+            fitIsEstimate=true, visualCheck=trying && Fresh(look), review=ReviewState(look) });
     }
 
     private string Choices(JsonElement a)
@@ -82,7 +92,7 @@ internal sealed partial class StylistLink
 
     private string Configure(JsonElement a)
     {
-        Only(a,"session","revision","board","choice","changes","palette","title","reason","shape","shapeRevision");
+        Only(a,"session","revision","board","choice","changes","palette","title","reason","shape","shapeRevision","fit","angle","view","observation");
         if (!CurrentBoard || _desk.BoardId != Int(a,"board",1,int.MaxValue)) return Bad("stale_board");
         int idx = Int(a,"choice",1,3)-1;
         if (_desk.Board.ElementAtOrDefault(idx) is not { } old) return Bad("invalid_choice");
@@ -97,21 +107,13 @@ internal sealed partial class StylistLink
             Reason = a.TryGetProperty("reason",out _) ? Words.Plain(Read(a,"reason",280),280) : old.Reason,
             BaseItems = new(old.BaseItems), Dyes = new(old.Dyes)
         };
-        if ((old.Shape!=null || a.TryGetProperty("shape",out _)) && (!AllowShapes || !Forma.Shapes))
-            return Bad("shapes_disabled");
-        if (a.TryGetProperty("shape",out _))
+        if(Dressing(a,ref next) is { } failure)return Bad(failure);
+        string? note=null;
+        if(a.TryGetProperty("view",out _) || a.TryGetProperty("observation",out _))
         {
-            var id=Read(a,"shape",32);
-            if (id=="none") next=next with {Shape=null};
-            else
-            {
-                var revision=Int(a,"shapeRevision",1,int.MaxValue);
-                if (_desk.Room.Forma!.Catalog().FirstOrDefault(s=>s.Id.ToString("N")==id && s.Revision==revision) is not { } link)
-                    return Bad("stale_shape");
-                next=next with {Shape=link};
-            }
+            if(!trying || !Fresh(old) || Read(a,"view",32)!=_viewed!.Token)return Bad("fresh_view_required");
+            note=Words.Plain(Read(a,"observation",200),200);
         }
-        else if (a.TryGetProperty("shapeRevision",out _)) return Bad("stale_shape");
         var slots = old.Pieces.ToDictionary(p=>p.Slot);
         var changed = new HashSet<int>();
         var optionKeys = new HashSet<(string,int)>();
@@ -189,8 +191,23 @@ internal sealed partial class StylistLink
                 if (next.Dyes.Count == 0) return Bad("no_dye_channels");
             }
         }
+        if(trying)
+        {
+            if(LiveEdits>=ReviewLimit)return Bad("review_limit");
+            if(ReferenceEquals(_awaitingReview,old) && !Fresh(old))return Bad("fresh_view_required");
+        }
         if (_desk.Refine(idx,next) is { } error) return Bad(error);
-        if (trying) _lastEdit = Environment.TickCount64;
+        if (trying)
+        {
+            ++LiveEdits;
+            _lastEdit=Environment.TickCount64;
+            _viewed=null;
+            if(note!=null)
+            {
+                _observations.Add(note);
+                _awaitingReview=next;
+            }
+        }
         return Ack(trying ? "preview_requested" : "choice_updated");
     }
 }

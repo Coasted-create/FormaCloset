@@ -8,7 +8,12 @@ internal interface IOutfitRoom
     IReadOnlyList<GameDye> Dyes => [];
     ItemRules Rules(ulong id) => default;
     string Body => "";
+    bool WearingFit=>false;
+    void ReleaseFit() { }
+    DressContext Context => default;
     string? Mismatch(int slot) => null;
+    string Presence(int slot) => Mismatch(slot)??"unknown";
+    Task<PoseFinding[]>? Scan(Ensemble outfit,CancellationToken token)=>null;
     bool Ready { get; }
     string Problem { get; }
     bool Busy { get; }
@@ -35,6 +40,7 @@ internal enum Origin { Local, Assistant, Saved, Previous, History }
 internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom room)
 {
     internal StylePreferences Preferences { get; } = prefs;
+    internal Lookbook? Photos { get; init; }
     internal SuggestionHistory History { get; init; } = new();
     internal IOutfitRoom Room { get; } = room;
     internal ClothingIndex Index { get; private set; } = ClothingIndex.Empty;
@@ -71,6 +77,7 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
     internal Ensemble? Preview { get; private set; }
     private Ensemble? _edited;
     internal Ensemble? PreviewSettings => Preview == null ? null : _edited ?? Preview;
+    internal bool ContinueFit { get; set; }
     internal bool RemotePreview { get; private set; }
     internal string? Error { get; private set; }
     internal bool OutputIsNew { get; set; }
@@ -81,6 +88,7 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
     internal void Changed(bool persist = false)
     {
         ++Revision;
+        if (_scanLook!=null && (!ReferenceEquals(_scanLook,PreviewSettings) || !ReferenceEquals(_scanIndex,Index)))CancelScan();
         if (persist) Room.Save();
     }
     internal string? Problem(string? error)
@@ -120,6 +128,7 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
 
     internal void Close()
     {
+        CancelScan();
         if (Preview != null) Revert();
         RemotePreview = false;
         Problem(null);
@@ -186,9 +195,16 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
     {
         if (picks.Count > 0 && Index.Validate(picks, Preferences, Locks, false) is { } why) return Problem(why);
         var sorted = picks.OrderBy(p => p.Slot).ToArray();
+        var retained = Draft.Intersect(sorted).ToArray();
         Draft.Clear();
         Draft.AddRange(sorted);
         _draftBase = sorted.Length == 0 ? null : _draftBase?.WithPieces(sorted);
+        if(sorted.Length>0 && Preferences.Working.Count!=0)
+        {
+            var draft=_draftBase??new Ensemble(Loc.Language=="de"?"Mein Outfit":"My outfit","",sorted);
+            var configured=WithDefaults(draft,retained);
+            if(!ReferenceEquals(draft,configured))_draftBase=configured;
+        }
         Problem(null);
         Changed();
         return null;
@@ -228,7 +244,7 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
         Changed();
     }
 
-    internal string? Present(Ensemble[] looks, Origin origin)
+    internal string? Present(Ensemble[] looks, Origin origin,bool useDefaults=true)
     {
         if (looks.Length is < 1 or > 3) return Problem("no_combinations");
         foreach (var look in looks)
@@ -236,9 +252,11 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
             if (Index.Validate(look.Pieces, Preferences, Locks, origin is Origin.Assistant or Origin.Local) is { } why) return Problem(why);
             if (origin == Origin.Assistant && Draft.Any(p => !look.Pieces.Contains(p))) return Problem("missing_draft_piece");
         }
+        if (useDefaults && origin is (Origin.Local or Origin.Assistant) && Preferences.Working.Count!=0)
+            looks=looks.Select(WithDefaults).ToArray();
         for (var i=1;i<looks.Length;++i)
             if (looks.Take(i).Any(looks[i].SameSetup)) return Problem("duplicate_outfit");
-        if (origin is Origin.Assistant or Origin.Local) History.Record(looks);
+        if (origin is Origin.Assistant or Origin.Local) History.Record(looks,Index);
         Board = looks;
         Source = origin;
         Selected = 0;
@@ -250,8 +268,7 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
         return null;
     }
 
-    internal string? Shuffle(string terms) => Present(OutfitMixer.Make(Index, Preferences, Locks, Draft, terms, 3,
-        Random.Shared.Next(), true), Origin.Local);
+    internal string? Shuffle(string terms, Garment? anchor=null) => Present(Ideas(terms,Random.Shared.Next(),true,Intent,anchor),Origin.Local);
 
     internal void Select(int index)
     {
@@ -340,10 +357,17 @@ internal sealed partial class OutfitDesk(StylePreferences prefs, IOutfitRoom roo
         if (replace == null && Preferences.Saved.Count >= 250) { Problem("saved_full"); return false; }
         if (replace != null && !Preferences.Saved.Contains(replace)) { Problem("unavailable"); return false; }
         var copy = PreviewSettings is { } active && ReferenceEquals(look.Pieces, Preview!.Pieces)
-            ? (active with { Title = look.Title, Reason = look.Reason, Collection=look.Collection }).Save() : look.Save();
+            ? (active with { Title = look.Title, Reason = look.Reason, Collection=look.Collection, Angle=look.Angle }).Save() : look.Save();
         copy.Name = Words.Plain(copy.Name, 60);
         if (copy.Name.Length == 0) { Problem("name_required"); return false; }
         copy.Collection = Words.Plain(copy.Collection,48);
+        copy.Describe(Index);
+        if(replace!=null)
+        {
+            copy.Id=replace.Id;
+            if(Photos!=null && (Ensemble.Restore(replace) is not { } old || !old.SameSetup(Ensemble.Restore(copy)!)) &&
+                !Photos.Remove(replace.Id)){Problem("photo_storage");return false;}
+        }
         if (replace == null) Preferences.Saved.Insert(0, copy);
         else Preferences.Saved[Preferences.Saved.IndexOf(replace)] = copy;
         Problem(null);

@@ -4,7 +4,7 @@ using FormaCloset.Connection;
 
 namespace FormaCloset.Studio;
 
-// Only the three explicitly pinned comparisons may retain a texture.
+// Only the three pinned comparisons and one open lookbook page retain textures.
 // Late completions must release their resources even if the window closed.
 internal sealed class ShotTextures(ITextureProvider provider) : IDisposable
 {

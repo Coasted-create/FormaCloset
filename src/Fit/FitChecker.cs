@@ -70,7 +70,7 @@ public sealed class FitChecker : IFitChecker
     }
 
     /// <summary> Reads what a check needs, or says why it cannot (the loaded part is null then). </summary>
-    private static (Loaded? Loaded, FitReport? Refusal) Load(FitAsk ask, CancellationToken stop)
+    private static (Loaded? Loaded, FitReport? Refusal) Load(FitAsk ask, CancellationToken stop, int equippedSet=0)
     {
         var suffix = BodySlots.FirstOrDefault(s => s.Socket == ask.Socket).Suffix;
         if (suffix is null)
@@ -89,7 +89,7 @@ public sealed class FitChecker : IFitChecker
                 def = def.WithSettings(ask.Options);
             loaded.Def = def;
             var files  = new ModFiles(def);
-            var choice = ModelChoice.Choose(files, ask.Socket, ask.Race);
+            var choice = ModelChoice.Choose(files, ask.Socket, ask.Race,equippedSet);
             if (choice is null)
                 return Refuse(FitReport.Refused("The piece has no model of its own to check."));
             if (!choice.Value.GamePath.EndsWith($"_{suffix}.mdl", StringComparison.Ordinal))
@@ -145,6 +145,22 @@ public sealed class FitChecker : IFitChecker
         {
             loaded.Dispose();
             return (null, r);
+        }
+    }
+
+    // A studio pass decodes the chosen model once, then skins the same meshes for
+    // every pose. Do not fall back to another set or an option that is turned off.
+    internal static IEnumerable<(string Pose,FitReport Report)> CheckPoses(FitAsk ask,int set,
+        IReadOnlyList<(string Name,IReadOnlyDictionary<string,Matrix4x4>? Pose)> poses,CancellationToken stop)
+    {
+        var (loaded,refusal)=Load(ask,stop,set);
+        if(loaded==null){yield return ("",refusal!);yield break;}
+        using var l=loaded;
+        foreach(var pose in poses)
+        {
+            stop.ThrowIfCancellationRequested();
+            l.Pose=pose.Pose;
+            yield return (pose.Name,Scan(l,l.Model,Stopwatch.StartNew(),stop));
         }
     }
 

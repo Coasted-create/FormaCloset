@@ -34,18 +34,25 @@ internal sealed partial class StudioView
         _ => Explain(code)
     };
 
+    private SetupSuggestion[] _fixes=[];
+    private string _lastFitState="";
     private Ensemble? _inspected;
     private OutfitRisk[] _issues=[];
     private long _inspectRevision, _checkAgain;
     private void CheckOutfit(Ensemble outfit)
     {
+        bool active=ReferenceEquals(_desk.PreviewSettings,outfit) && _desk.CanKeep;
+        if(active && outfit.Pieces.Any(p=>Room.Mismatch(p.Slot)!=null))
+            Wrap(T("A piece may be missing. Review the suggested fixes below.","Ein Teil könnte fehlen. Prüfe unten die Korrekturvorschläge."),Warn);
         if (!ImGui.CollapsingHeader(T("Check fit and conflicts","Passform und Konflikte"))) return;
         var now=Environment.TickCount64;
-        if (_inspectRevision!=_desk.Revision || now>=_checkAgain || _inspected?.SameSetup(outfit)!=true)
+        if (_inspectRevision!=_desk.Revision || _lastFitState!=_desk.ScanStatus || now>=_checkAgain || _inspected?.SameSetup(outfit)!=true)
         {
             _inspected=outfit;
             _inspectRevision=_desk.Revision;
             _issues=_desk.Inspect(outfit);
+            _fixes=active?_desk.Corrections(outfit).Take(12).ToArray():[];
+            _lastFitState=_desk.ScanStatus;
             _checkAgain=now+600;
         }
         var issues = _issues;
@@ -55,11 +62,42 @@ internal sealed partial class StudioView
             var slots = item.Slot < 0 ? "" : Slots.Label(item.Slot) + (item.Other<0 ? "" : " / " + Slots.Label(item.Other)) + " · ";
             Wrap(slots + RiskText(item.Code),Warn);
         }
+        if(active)ShowInspection(outfit);
         Wrap(T("Overlap hints use item and mod metadata. Visible slot checks arrive after the preview redraw.",
             "Hinweise basieren auf Ausrüstung und Mod-Daten. Sichtbare Plätze werden nach dem Neuzeichnen geprüft."),Faint);
     }
 
-    private int _reportPage;
+    private int _reportPage, _unusedPage;
+    private long _unusedRevision;
+    private Garment[] _unused=[];
+
+    private void UnusedClothing()
+    {
+        if(!ImGui.TreeNode(T("Unused clothing","Ungenutzte Kleidung")))return;
+        try
+        {
+            if(_unusedRevision!=_desk.Revision)
+            {
+                _unusedRevision=_desk.Revision;
+                _unused=_desk.Unused();
+            }
+            Wrap(_unused.Length+" · "+T("No saved look, recorded Keep or current wear in Closet. History outside Closet is unknown.",
+                "Kein gespeichertes Outfit, kein vermerktes Übernehmen und aktuell nicht getragen. Andere Nutzungen sind unbekannt."),Muted);
+            var last=Math.Max(0,(_unused.Length-1)/12);
+            _unusedPage=Math.Clamp(_unusedPage,0,last);
+            if(last>0)
+            {
+                if(ImGui.SmallButton("<##unused"))_unusedPage=Math.Max(0,_unusedPage-1);
+                ImGui.SameLine();ImGui.TextUnformatted($"{_unusedPage+1} / {last+1}");ImGui.SameLine();
+                if(ImGui.SmallButton(">##unused"))_unusedPage=Math.Min(last,_unusedPage+1);
+            }
+            foreach(var item in _unused.Skip(12*_unusedPage).Take(12))
+                if(ImGui.Selectable(Short(item.Name+" · "+item.ShelfName,Width-6*S)+"##unused"+item.Id))
+                { Navigate(Section.Wardrobe); _details=item.Id; _labels=item.Label(Prefs); }
+        }
+        finally{ImGui.TreePop();}
+    }
+
     private void WardrobeReport()
     {
         if (!ImGui.CollapsingHeader(T("Wardrobe check","Garderobenprüfung") + $" · {Index.Problems.Length + Index.Duplicates.Length}")) return;
@@ -67,6 +105,7 @@ internal sealed partial class StudioView
             "Mögliche Duplikate nach Name, Ersteller und Platz. Keine Dateien werden entfernt. Prüfe fehlende Basisgegenstände in Penumbra."), Muted);
         Label($"{Index.Duplicates.Length} " + T("duplicate groups","Duplikatgruppen") + "   ·   " +
               $"{Index.Problems.Length} " + T("items to check","zu prüfen"), Accent);
+        UnusedClothing();
         var size = 20;
         var last = Math.Max(0,(Index.Problems.Length+Index.Duplicates.Length-1)/size);
         _reportPage = Math.Clamp(_reportPage,0,last);

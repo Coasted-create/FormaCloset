@@ -30,9 +30,10 @@ internal sealed class SuggestionHistory
         }
     }
 
-    internal void Record(Ensemble[] looks)
+    internal void Record(Ensemble[] looks,ClothingIndex? index=null)
     {
         var added = looks.Select(l => l.Save()).ToArray();
+        if(index!=null)foreach(var entry in added)entry.Describe(index);
         Entries.RemoveAll(old => added.Any(n => n.Name == old.Name && n.Pieces.Count == old.Pieces.Count
             && n.Pieces.All(p => old.Pieces.GetValueOrDefault(p.Key) == p.Value)));
         Entries.InsertRange(0, added);

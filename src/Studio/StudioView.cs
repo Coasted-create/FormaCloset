@@ -53,6 +53,7 @@ internal sealed partial class StudioView
 
     internal void Navigate(Section page)
     {
+        if(page!=Section.Studio)CloseBook();
         _section = page;
         _details = "";
         _confirmDelete = null;
@@ -134,12 +135,13 @@ internal sealed partial class StudioView
                 tabs >= ImGui.CalcTextSize(title).X + 49*s ? icon : Fa.None, true, "##tab"+section)) Navigate(section);
         }
         Tab(Section.Wardrobe, Fa.Tshirt, T("Wardrobe","Garderobe"));
-        Tab(Section.Outfits, Fa.Bookmark, T("Outfits","Outfits"));
+        Tab(Section.Outfits, Fa.Bookmark, T("Outfits","Outfits")+ (HasSuggestion()?"  •":""));
         Tab(Section.Stylist, Fa.WandMagicSparkles, "Stylist" + (_desk.OutputIsNew ? "  •" : ""));
         Tab(Section.Studio, Fa.Images, "Studio");
         Tab(Section.Settings, Fa.Cog, T("Settings","Einstellungen"));
         Divider();
 
+        if(Room.WearingFit && ImGui.SmallButton(T("End temporary outfit fit","Vorübergehende Anpassung beenden")))Room.ReleaseFit();
         float mainHeight = Math.Max(120*s, Height - rowHeight - LineH - 34*s);
         float rail = Math.Clamp(available * .313f, 226*s, 332*s);
         bool showRail = _section is not (Section.Settings or Section.Studio);
@@ -212,6 +214,7 @@ internal sealed partial class StudioView
         if (Button(T("Keep","Behalten"), new(last, h),
             trying && !different ? Kind.Primary : Kind.Secondary, Fa.Check, _desk.CanKeep && !different, "##keep"))
         {
+            _desk.ContinueFit=false;
             _confirmKeep = _desk.PreviewSettings;
             ImGui.OpenPopup("##keepOutfit");
         }
@@ -250,6 +253,16 @@ internal sealed partial class StudioView
                     "Diese Form auch in Forma übernehmen. Bei offenem Editor wird sie nach dem Schließen getragen."));
                 ImGui.PopTextWrapPos();
             }
+            if (_confirmKeep.Fit!=default)
+            {
+                var continueFit=_desk.ContinueFit;
+                if(ImGui.Checkbox(T("Continue temporary fit while worn","Anpassung beim Tragen beibehalten"),ref continueFit))
+                    _desk.ContinueFit=continueFit;
+                ImGui.PushTextWrapPos(380*S);
+                ImGui.TextUnformatted(T("Ends when clothing changes or Closet closes. Otherwise Keep removes the temporary fit.",
+                    "Endet bei Kleidungswechsel oder Schließen des Fensters. Sonst entfernt Behalten die Anpassung."));
+                ImGui.PopTextWrapPos();
+            }
             if (_desk.PreviewSettings is { Options.Count: > 0 } edited)
                 ImGui.TextColored(Gold, T("Includes changed mod groups","Geänderte Mod-Gruppen") +
                     $" · {edited.Options.Values.Sum(g => g.Count)}");
@@ -281,6 +294,7 @@ internal sealed partial class StudioView
     private void BeginSave(Ensemble target)
     {
         _saveCandidate = ReferenceEquals(target,_desk.Preview) ? _desk.PreviewSettings : target;
+        if(_section==Section.Studio && _saveCandidate!=null)_saveCandidate=_saveCandidate with {Angle=_viewAngle};
         _saveName = target.Title;
         _saveCollection = target.Collection;
         _replaceLook = null;
@@ -314,6 +328,12 @@ internal sealed partial class StudioView
     private static string Explain(string code) => code switch
     {
         "forma_unavailable" or "shapes_disabled" => T("Enable wardrobe access in Forma or unlink the shape.","Aktiviere die Freigabe in Forma oder löse die Verknüpfung."),
+        "invalid_fit" => T("Use a fit value between −25 and 25.","Wähle Werte zwischen −25 und 25."),
+        "fit_disabled" => T("Enable wardrobe access and temporary fit in Forma settings.","Erlaube Garderobenzugriff und vorübergehende Anpassungen in Forma."),
+        "incompatible_fit" => T("A fit control is missing or protected. Reset it and try again.","Ein Regler fehlt oder ist geschützt. Setze ihn zurück."),
+        "photo_storage" => T("Could not update the local lookbook. Check file access.","Das lokale Fotobuch konnte nicht aktualisiert werden. Prüfe den Dateizugriff."),
+        "invalid_recipe" => T("Invalid or oversized outfit code. Check the names and options.","Ungültiger oder zu großer Outfit-Code. Prüfe Namen und Optionen."),
+        "ambiguous_recipe" => T("Multiple garments match. Resolve duplicates before importing.","Mehrere Treffer. Prüfe vor dem Import die Duplikate."),
         "stale_shape" => T("Select the saved shape again. The revision changed.","Wähle die gespeicherte Form erneut. Die Version hat sich geändert."),
         "editor_busy" or "occupied" => T("Finish the edit or check locks in Forma.","Beende die Bearbeitung oder prüfe Sperren in Forma."),
         "invalid_rig" => T("Check skeleton warnings in Forma before trying this look.","Prüfe vor der Anprobe die Skelettwarnungen in Forma."),

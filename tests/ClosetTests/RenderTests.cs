@@ -203,7 +203,11 @@ internal static unsafe class RenderTests
                 LogicTests.Require(desk.Preferences.Saved.Count==2 && desk.Preferences.Saved[0].Name==choices[1].Title &&
                     host.Keeps==0 && !host.Trying,"Save B without applying it");
                 Snapshot(Section.Outfits,"outfits",760,590);
-                Click(200,290);
+                host.Context=new(17,12,8,"roam","JOB","City","Rain");
+                Click(136,200);
+                Snapshot(Section.Outfits,"assignments");
+                Click(136,200);
+                Click(200,326);
                 LogicTests.Require(ui.Page==Section.Stylist && desk.Source==Origin.Saved && desk.Selection?.Title==choices[1].Title,
                     "Review just-saved choice B");
                 Click(84,746);
@@ -221,23 +225,23 @@ internal static unsafe class RenderTests
                 Click(800,262);
                 Snapshot(Section.Wardrobe,"mod-options",984,1040);
                 clickHeight=1040;
-                Click(364,593);
+                Click(364,699);
                 LogicTests.Require(desk.PreviewSettings?.Options.Values.Any(v=>v["Top Toggles"].SequenceEqual(["Bow","Chains"])) == true,
                     "Checkbox edits the preview");
                 Snapshot(Section.Wardrobe,"toggle-on",984,1040);
-                Click(38,598);
+                Click(38,704);
                 LogicTests.Require(desk.PreviewSettings?.Options.Values.Any(v=>v["Top Toggles"].SequenceEqual(["Chains"])) == true,
                     "Changing another toggle preserves the first preview edit");
-                Click(49,562);
+                Click(49,668);
                 LogicTests.Require(desk.PreviewSettings?.Options.Count==0,"Reset returns to original toggles");
-                Click(164,661);
+                Click(164,767);
                 Snapshot(Section.Wardrobe,"mod-design",984,1040);
-                Click(98,712);
+                Click(98,818);
                 LogicTests.Require(desk.PreviewSettings?.Options.Values.Any(v=>v["Design"].Single()=="Lace")==true,"Choose a design from dropdown");
                 host.Versions=[new(9283,"Best Man's Jacket",65770),new(10398,"Spotted Spencer",131306)];
-                Click(166,593);
+                Click(166,699);
                 Snapshot(Section.Wardrobe,"base-items",984,1040);
-                Click(115,667);
+                Click(115,773);
                 LogicTests.Require(desk.PreviewSettings?.BaseItems.Values.Contains(10398UL)==true,"Select alternate item");
                 clickHeight=796;
                 desk.Revert();

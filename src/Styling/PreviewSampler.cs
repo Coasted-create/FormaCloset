@@ -6,9 +6,9 @@ namespace FormaCloset.Styling;
 internal sealed class PreviewSampler
 {
     private sealed record Work(Garment Item, GarmentPhoto Photo);
-    private sealed record Result(Work Work, Swatch[] Colors);
+    private sealed record Result(Work Work, VisualSignature Vision);
     private Task<Result[]>? _job;
-    private readonly Dictionary<string, Swatch[]> _cache = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, VisualSignature> _cache = new(StringComparer.Ordinal);
     private ClothingIndex? _index;
     private long _nextScan;
     private int _cursor;
@@ -33,8 +33,9 @@ internal sealed class PreviewSampler
                 if(!_index.ById.TryGetValue(item.Id,out var current) || !ReferenceEquals(current,item) ||
                     locate(item.Key)?.Stamp!=result.Work.Photo.Stamp) continue;
                 if(_cache.Count>=12500) _cache.Clear();
-                _cache[result.Work.Photo.Stamp]=result.Colors;
-                item.Colors=result.Colors;
+                _cache[result.Work.Photo.Stamp]=result.Vision;
+                item.Vision=result.Vision;
+                item.Colors=result.Vision.Colors;
                 changed=true;
             }
         }
@@ -49,12 +50,12 @@ internal sealed class PreviewSampler
                 var file=locate(item.Key);
                 if(file==null)
                 {
-                    if(item.Colors.Length!=0){item.Colors=[];changed=true;}
+                    if(item.Colors.Length!=0 || item.Vision.Ready){item.Colors=[];item.Vision=VisualSignature.Empty;changed=true;}
                     continue;
                 }
                 if(_cache.TryGetValue(file.Stamp,out var cached))
                 {
-                    if(!ReferenceEquals(item.Colors,cached)){item.Colors=cached;changed=true;}
+                    if(!ReferenceEquals(item.Vision,cached)){item.Vision=cached;item.Colors=cached.Colors;changed=true;}
                 }
                 else batch.Add(new(item,file));
             }
@@ -75,7 +76,7 @@ internal sealed class PreviewSampler
         foreach(var work in batch)
         {
             if(work.Photo.Read() is not { } photo) continue;
-            results.Add(new(work,photo.Type=="image/jpeg" ? PreviewPalette.Analyze(photo.Bytes) : []));
+            results.Add(new(work,photo.Type=="image/jpeg" ? PreviewPalette.Describe(photo.Bytes) : VisualSignature.Empty));
         }
         return results.ToArray();
     }

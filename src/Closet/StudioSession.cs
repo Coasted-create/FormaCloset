@@ -49,10 +49,11 @@ public sealed partial class ClosetSession
     internal OptionChip[] StudioOptions(PartKey key)
     {
         if (!_byKey.TryGetValue(key,out var part)) return [];
-        var current = OptionsNow(key.Mod);
+        var current = _tries.FirstOrDefault(t=>t.Key.Mod==key.Mod && !t.Nothing) is { } preview
+            ? RequestOptions(preview) ?? OptionsNow(key.Mod) : OptionsNow(key.Mod);
         return StudioGroups(part.Mod).Select(g => new OptionChip
         {
-            Group = g.Name, Multi = g.Multi, Choices = g.Options.Select(o => o.Name).ToArray(),
+            Group = g.Name, Multi = g.Multi, Fits = IsFit(g), Choices = g.Options.Select(o => o.Name).ToArray(),
             On = current.TryGetValue(g.Name,out var on) ? on : g.DefaultChoice()
         }).ToArray();
     }

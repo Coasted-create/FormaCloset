@@ -1,4 +1,4 @@
-# Forma Closet 2.0.1
+# Forma Closet 2.8.0
 
 An independent Dalamud development plugin based on Mod Closet 2 v0.8.1.0, with Forma's dark interface, a clothing picker and an optional stylist for Codex and Claude. English and German are available in Settings. Forma Closet has its own command, configuration, working directory and Penumbra temporary-settings key. You can keep Forma and Mod Closet 2 installed.
 
@@ -12,11 +12,28 @@ https://raw.githubusercontent.com/Coasted-create/FormaPlugins/main/repo.json
 
 Open `/xlplugins`, search for **Forma Closet**, install it and run `/formacloset`. Right-click the installed plugin and select **Always auto-update** for automatic updates. Disable any development copy first. If you already added the [Forma](https://github.com/Coasted-create/Forma) feed, you can skip adding it again. The two plugins work independently.
 
-## What's new in 2.0.1
+## What's new in 2.8
+
+To try the styling workflow, start in **Wardrobe**. Choose a piece you like, add it to your draft, then use **Mix outfits** with an occasion and an aesthetic. Pick a suggestion and **Try on**. Check the visible slots after the redraw. **Revert** ends the preview. Only use **Keep** if you want to update the active collection and equipment.
+
+| Milestone | What to try |
+| --- | --- |
+| 2.1 · Working setups | Right-click a piece and open **Mod options**. Choose the correct base item, size and toggles. Once it looks right, press **Remember working setup**. Verified choices from Keep can also be reused for this body. Disable learning, forget one setup or clear the saved setups in Settings. |
+| 2.2 · Visual wardrobe | Open a larger preview or use **Find similar pieces**. Local thumbnail analysis adds visual tags, color and silhouette estimates. |
+| 2.3 · Stylist | Choose an occasion, an aesthetic, one slot or a full outfit. Draft pieces, preferences and locks constrain the results. |
+| 2.4 · Inspection | Review missing or unexpected equipment after redraw and try suggested corrections. With Forma camera access, use **Inspect front, side and back** to replace the current pins with three angles. |
+| 2.5 · Fit | Choose **Check fit across poses**. Review affected areas and try a compatible option or another base. The estimates can miss clipping or flag intentional seams. |
+| 2.6 · Wardrobe tools | **Find replacements** can recognize a renamed folder or suggest a similar piece. Check the draft before saving. Review unused clothes and possible duplicates without deleting mods. |
+| 2.7 · Dynamic outfits | In **Outfits → Dynamic outfits**, add a job, location, weather or activity condition. All selected conditions must match. A match suggests a look. You choose whether to try it. |
+| 2.8 · Fashion Studio | Switch to **Full screen**, compare up to three looks, save pictures to your local lookbook or share a recipe. |
+
+**Copy outfit recipe** includes garment and maker names, selected equipment, settings, dye IDs, temporary fit and view angle. **Paste recipe** checks availability, locks and ambiguous names before you preview anything. Recipients need the same mods. Send a Forma character package separately if you want to share a shape. Neither code includes your lookbook pictures.
+
+## Equipment checks
 
 The fit checker now asks Penumbra for the body model in your active collection. If Penumbra cannot resolve the model or the file is missing, the check reports it as unavailable. Closet also checks whether Glamourer supports updating a design in place before requesting it. Try-on and Keep work independently of that optional function.
 
-## What you can do in 2.0
+## Common tasks
 
 | Task | How to do it |
 | --- | --- |
@@ -31,11 +48,15 @@ The fit checker now asks Penumbra for the body model in your active collection. 
 
 ## Combine clothing and a Forma preset
 
-Install [Forma 2.9](https://github.com/Coasted-create/Forma) with Customize+ if you want to pair a look with a character shape. Open `/forma closet`, allow wardrobe access and save a whole-character preset. Pick its exact revision in **Stylist** or **Studio**, then use **Try on**. **Save** records that link together with your clothing choices, explicit toggles, base versions, accessories and dyes. Under **Check fit and conflicts**, Closet checks the shape revision and, when available, the current skeleton and body model tags. If the preset changes or becomes unavailable, choose it again or switch to **Clothing only**.
+Install [Forma 3.6](https://github.com/Coasted-create/Forma) with Customize+ if you want to pair a look with a character shape. Open `/forma closet`, allow wardrobe access and save a whole-character preset. Pick its exact revision in **Stylist** or **Studio**, then use **Try on**. **Save** records that link together with your clothing choices, explicit toggles, base versions, accessories and dyes. Under **Check fit and conflicts**, Closet checks the shape revision and, when available, the current skeleton and body model tags. If the preset changes or becomes unavailable, choose it again or switch to **Clothing only**.
 
 **Revert** restores the previous preview. **Keep** confirms both the equipment and the shape worn by Forma. An open Forma editor returns to the current draft and wears the saved shape after the editor closes. Undo checks the original player and collection and the expected Forma preset revision. Keep both plugins loaded until the change finishes.
 
-**Studio → Compare try-ons** uses the body views enabled in Forma’s live editor. Press **Pin try-on** after each redraw. Keep up to three views of the equipped character in memory. An enabled Closet chat is optional for manual pins. The gallery clears on close or when the Forma view session changes. It never writes these pictures to your saved outfits. Frame away from other players and private text.
+**Studio → Compare try-ons** uses the body views enabled in Forma’s live editor. Press **Pin try-on** after each redraw. Keep up to three views of the equipped character in memory. An enabled Closet chat is optional for manual pins. The gallery clears on close or when the Forma view session changes. Frame away from other players and private text.
+
+**Save to lookbook** is the explicit option to store matching pins for a saved look on this PC. Use **Delete photos** to remove them. Saved lookbook photos stay out of chat and exported codes.
+
+For outfit-specific shaping, also enable **Allow temporary outfit fit adjustments** in Forma. Under **Temporary outfit fit** in Closet, choose small offsets for chest, waist, hips, thighs or tail. **Apply to look** sets them for this outfit. Use **Save** for later reuse. Keep removes the temporary fit unless you choose **Continue temporary fit while worn**. Continued fit ends when the outfit changes or Closet closes. It leaves the original Forma layers and Customize+ profile intact.
 
 ## Manual installation and first steps
 
@@ -59,7 +80,7 @@ The **Color** filter uses local estimates from the wardrobe's own JPEG thumbnail
 
 ## Ask Codex or Claude
 
-**Upgrading from 1.x** — Run setup once for the 2.0 client. The old project still has the old tool definitions. Use the new Closet project for one conversation about both character design and clothing.
+**After updating**, run setup again for the 2.8 client. A previously generated project keeps its original tool definitions. Use the new Closet project for one conversation about both character design and clothing.
 
 1. Open `/formacloset setup`. Choose **Codex**, **Claude Code** or **Claude Desktop**. PowerShell 7 runs the local bridge. Forma Closet looks for an installed or bundled copy.
 2. Use **Open Codex** or **Open Claude Code**. Review the project and allow its `forma_closet` MCP server when prompted. If opening the app fails, choose **Prepare project only**, copy the folder path, then open that project in your client. Start a chat there. A chat opened elsewhere may have a different set of tools.
@@ -67,6 +88,8 @@ The **Color** filter uses local estimates from the wardrobe's own JPEG thumbnail
 4. Click **Enable stylist** and leave Forma Closet open. The first call should be `closet_status`. You can separately permit **Share garment photos** and **Allow temporary try-ons** for this session. Both start off. With Forma installed, additional switches let you share saved shapes, request character views or allow temporary character edits. Enable matching permissions inside Forma.
 5. Ask in your chosen chat. For example, “Use Forma Closet to pick three elegant evening looks from my wardrobe. Keep my boots, use my favorites and explain each choice. Show them in the plugin.” Lock the boots in Forma Closet to enforce the request. To see the second choice on your character, click **Try on** or allow previews and ask “Try on B.”
 6. Click **Disconnect**, use `/formacloset off` or close the main window to stop access. Inactivity for 30 minutes also ends it. Assistant previews end on disconnect.
+
+For a review, ask “Try my second suggestion, inspect it from the front, side and back and check the fit across poses. Make one small correction if needed, then show me the result and stop.” Enable only the permissions you want to use. **Live corrections** limits changes to an active assistant preview. The default is three per session. Set zero for previews without live corrections.
 
 **What you share** — While enabled, local software on your Windows account can request eligible wardrobe details, current eligible clothing, favorites, style preferences and compatible Forma Closet saves. Tool results go to the chat client and can reach its provider. Garment photos are generated thumbnails. With separate Forma permissions, a client can request cropped game images, inspect saved shapes or request temporary layer edits. A crop can include the scene, other players or UI. The assistant has no tool for Keep, saving or deleting outfits, commands or general file access. Only enable access when you want to use it. [Read the full connection guide](docs/STYLIST.md).
 

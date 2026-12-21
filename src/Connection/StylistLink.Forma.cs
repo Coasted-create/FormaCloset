@@ -16,7 +16,9 @@ internal sealed partial class StylistLink
         if (!Listening || (shapes,views,design)==(AllowShapes,AllowViews,AllowDesign)) return;
         (AllowShapes,AllowViews,AllowDesign)=(shapes,views,design);
         CancelRelay("permissions_changed");
-        if (!shapes && _desk.RemotePreview && _desk.Preview?.Shape!=null) _desk.Revert(true);
+        ClearEvidence();
+        if(_desk.RemotePreview && _desk.Preview is { } look &&
+            (!shapes && look.RequiresForma || !design && look.Fit!=default))_desk.Revert(true);
         _desk.Changed();
     }
 
@@ -89,7 +91,7 @@ internal sealed partial class StylistLink
             else
             {
                 if (op is not ("preview" or "undo")) return Error("invalid_action");
-                if (_desk.Preview?.Shape!=null) return Error("linked_shape_active");
+                if (_desk.Preview?.RequiresForma==true) return Error("linked_shape_active");
                 var session=Read(a,"editorSession",32);
                 var revision=Read(a,"editorRevision",32);
                 if (op=="undo")
@@ -182,6 +184,7 @@ internal sealed partial class StylistLink
             else
             {
                 _relay=null;
+                if(r.Scope=="body")Viewed(r.Angle);
                 r.Reply.TrySetResult(Json(new{ok=true,revision=r.Revision,angle=r.Angle,scope=r.Scope,feature=r.Feature,mime="image/jpeg",jpeg}));
             }
         }
@@ -200,7 +203,7 @@ internal sealed partial class StylistLink
 
     private Ensemble[] EligibleSaved() => Prefs.Saved.Select(Ensemble.Restore).OfType<Ensemble>()
         .Where(l=>Index.Validate(l.Pieces,Prefs,_desk.Locks)==null && _desk.Draft.All(l.Pieces.Contains) &&
-            (l.Shape==null || AllowShapes && Forma.Shapes)).ToArray();
+            (l.Fit==default || CanFit) && (l.Shape==null || AllowShapes && Forma.Shapes)).ToArray();
 
     private string Recall(JsonElement a)
     {
@@ -208,7 +211,7 @@ internal sealed partial class StylistLink
         var number=Int(a,"number",1,250);
         if (EligibleSaved().ElementAtOrDefault(number-1) is not { } outfit) return Bad("unavailable_item");
         if (_desk.CheckSetup(outfit) is { } problem) return Bad(problem);
-        if (_desk.Present([outfit],Origin.Assistant) is { } error) return Bad(error);
+        if (_desk.Present([outfit],Origin.Assistant,false) is { } error) return Bad(error);
         _ownBoard=_desk.BoardId;
         return Ack("choices_shown");
     }

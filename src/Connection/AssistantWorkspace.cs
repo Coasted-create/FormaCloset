@@ -125,6 +125,18 @@ internal static class AssistantWorkspace
             and sliders. Request only the edits the player wants. Use both current revisions.
             End any linked shape preview first. Check status and pending before further changes.
             Never retry an uncertain edit. Only the player can save a Forma preset.
+        12. For a complete look, each closet_propose outfit can also select a shape and its
+            exact shapeRevision, a preferred camera angle, and with access.outfitFit a subtle
+            fit patch. Fit keys chest, waist, hips, thighs and tail are integer hundredths
+            of a slider, -25 to 25. Never use fit to change a protected or unrelated area.
+        13. Only for a requested visual review, wait for the assistant preview to settle.
+            Run closet_inspect with scan=true once, then poll without scan. When authorized,
+            use closet_view for body angles. Call closet_inspect again to get review.view.
+            For a visible issue, use closet_configure with that view token, a concise
+            observation and the smallest correction. Prefer a compatible base or mod option.
+            Wait for redraw, take a fresh view and inspect again. Stop when satisfied, when
+            review.remaining is zero or evidence is inconclusive. Report unresolved issues.
+            A view token proves delivery of a crop, not fit. The player alone decides Keep.
         """;
     private static byte[] Embedded(string name)
     {

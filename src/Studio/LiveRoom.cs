@@ -33,18 +33,59 @@ internal sealed class LiveRoom : IOutfitRoom
         try { return _bridge.InvokeFunc(input); }
         catch { _bridge=null; return "{}"; }
     }
-    private (Guid Step, Ensemble Look, string Owner)? _keep;
+    private (Guid Step, Ensemble Look, string Owner, int Verified)? _keep;
+    private (string Owner,Ensemble Look,long Due,long Until,bool Live)? _fitWatch;
+    public bool WearingFit=>_fitWatch!=null;
+    public void ReleaseFit()
+    {
+        Desk.ContinueFit=false;
+        if(_fitWatch is not { } watch)return;
+        _fitWatch=null;
+        if(watch.Live)Forma.End();
+    }
+
+    private void CheckWornFit()
+    {
+        if(_fitWatch is not { } watch)return;
+        if(_game.PlayerKey()!=watch.Owner || _problem!="" || Busy || Trying || !Ready)
+        { ReleaseFit();return; }
+        long now=Environment.TickCount64;
+        if(now<watch.Due)return;
+        var showing=Session.ShowingNow(_=>null);
+        bool worn=watch.Look.Pieces.All(p=>showing.Any(x=>x.Slot==p.Slot && !x.Trying && x.Key==p.Key) &&
+            (!watch.Look.BaseItems.TryGetValue(p.Slot,out var item) || Wardrobe.VersionShowing(p.Key) is >=0 and var v &&
+                BaseItems(p.Key).Items.ElementAtOrDefault(v)?.Id==item));
+        if(!worn)
+        {
+            if(watch.Live || now>=watch.Until)ReleaseFit();
+            else _fitWatch=watch with {Due=now+500};
+            return;
+        }
+        if(watch.Live?!Forma.Refresh():Forma.Begin(watch.Look.Shape,watch.Look.Fit)!=null)
+        {ReleaseFit();return;}
+        _fitWatch=watch with {Due=now+500,Live=true};
+    }
     internal void FinishKeep()
     {
         if (_keep is not { } tx) return;
         if (Wardrobe.Step(tx.Step) == StepState.Pending)
         {
-            if (tx.Look.Shape!=null) Forma.Refresh();
+            if (tx.Look.RequiresForma) Forma.Refresh();
             return;
         }
         Forma.End();
         _keep = null;
-        if (Wardrobe.Step(tx.Step) == StepState.Done && !Failed && tx.Owner == _game.PlayerKey()) Desk.Remember(tx.Look,0,true);
+        if (Wardrobe.Step(tx.Step) == StepState.Done && !Failed && tx.Owner == _game.PlayerKey())
+        {
+            Desk.Remember(tx.Look,0,true);
+            Desk.RememberSetup(tx.Look,verified:tx.Verified);
+            if(Desk.ContinueFit && tx.Look.Fit!=default)
+            {
+                long now=Environment.TickCount64;
+                _fitWatch=(tx.Owner,tx.Look,now+1200,now+7500,false);
+            }
+        }
+        Desk.ContinueFit=false;
     }
     private (int Library,int Sort,int Language,string Body) _published, _pending;
     private (int Showing,int Wardrobe) _showing = (-1,-1);
@@ -63,15 +104,23 @@ internal sealed class LiveRoom : IOutfitRoom
         _looksPath = Path.Combine(pluginConfigs, "ModCloset2", "looks.json");
         Desk = new OutfitDesk(plugin.Config.Studio, this)
         {
-            History = new(Path.Combine(pluginConfigs, "FormaCloset", "suggestion-history.json"))
+            History = new(Path.Combine(pluginConfigs, "FormaCloset", "suggestion-history.json")),
+            Photos = new(Path.Combine(pluginConfigs, "FormaCloset", "lookbook"))
         };
     }
 
     public IReadOnlyList<GameDye> Dyes => _plugin.GearIndex.Dyes;
     public ItemRules Rules(ulong id) => _plugin.GearIndex.Rules(id);
+    private long _nextContext;
+    public DressContext Context { get; private set; }
     public string Body => _plugin.MyBody();
     public string? Mismatch(int slot) => _active != null && !Busy && Wardrobe.Previewing && Slots.Bit(slot)!=0
         ? Wardrobe.StudioMismatch(GearSlots.Worn[slot].Name) : null;
+    public string Presence(int slot)=>_active!=null && !Busy && Slots.Bit(slot)!=0 ?
+        Wardrobe.StudioPresence(GearSlots.Worn[slot].Name) : "pending";
+    public Task<PoseFinding[]>? Scan(Ensemble outfit,CancellationToken token) =>
+        _active==outfit && !Busy && Ready && Session.StudioMatches(outfit) && GameIssue()=="" ?
+            Session.ScanPoses(outfit,token) : null;
     public bool Ready => _ready;
     public string Problem => _problem;
     public bool Busy => Wardrobe.Busy || Wardrobe.Restoring;
@@ -85,6 +134,7 @@ internal sealed class LiveRoom : IOutfitRoom
     public void Undo()
     {
         if (Busy || Trying || !CanUndo || GameIssue() != "") return;
+        ReleaseFit();
         if (_plugin.Journal.NextUndo is { EquipmentOnly: true } entry && !Wardrobe.CheckStudioUndo(entry)) return;
         Session.Undo();
     }
@@ -127,7 +177,10 @@ internal sealed class LiveRoom : IOutfitRoom
         _published = _pending = default;
         _showing = (-1,-1);
         _nextIndex = 0;
+        ReleaseFit();
         Desk.ResetActor();
+        Context=default;
+        _nextContext=0;
         Forma.End();
         _active = null;
         return !hadActor && current.Length > 0;
@@ -181,7 +234,7 @@ internal sealed class LiveRoom : IOutfitRoom
             _showing = showing;
             worn = Session.ShowingNow(_gameItem).Select(w => new WornItem(w.Slot,w.Key,Words.Plain(w.Name,112),w.Trying)).ToArray();
         }
-        if (_active?.Shape!=null && !Forma.Refresh())
+        if (_active?.RequiresForma==true && !Forma.Refresh())
         {
             Desk.Revert();
             Desk.Problem("lease_lost");
@@ -192,6 +245,14 @@ internal sealed class LiveRoom : IOutfitRoom
             _active = null;
         }
         Desk.Sync(worn);
+        Desk.PollScan();
+        CheckWornFit();
+        if(!_ready || _problem!="")Context=default;
+        else if(Environment.TickCount64>=_nextContext)
+        {
+            Context=_game.DressContext();
+            _nextContext=Environment.TickCount64+1000;
+        }
         if (_ready && _problem == "" && !Busy && !_plugin.Config.Closet.PhotosOff)
             _sampler.Update(Desk, Photo);
     }
@@ -209,14 +270,15 @@ internal sealed class LiveRoom : IOutfitRoom
         int library = _plugin.Library.Version;
         _serial = Wardrobe.Message.Serial;
         if (Desk.CheckSetup(outfit) is { } problem) return problem;
-        var previous = _active?.Shape;
-        if (Forma.Begin(outfit.Shape) is { } why) return why;
+        ReleaseFit();
+        var previous = _active;
+        if (Forma.Begin(outfit.Shape,outfit.Fit) is { } why) return why;
         if (!Session.StudioTry(outfit, snapshot, locks, _active, requests =>
             Wardrobe.PreviewStudio(requests, () => _game.PlayerKey() == actor && library == _plugin.Library.Version &&
-                (outfit.Shape==null || Forma.Refresh(true)) &&
+                (!outfit.RequiresForma || Forma.Refresh(true)) &&
                 Session.StudioMatches(outfit) && Session.StudioValid(outfit,snapshot,locks))))
         {
-            if (Forma.Begin(previous)!=null) Restore();
+            if (Forma.Begin(previous?.Shape,previous?.Fit??default)!=null) Restore();
             return "unavailable";
         }
         _active = outfit;
@@ -239,9 +301,11 @@ internal sealed class LiveRoom : IOutfitRoom
             _actor != _game.PlayerKey() || !Wardrobe.Previewing || Failed ||
             _published.Library != _plugin.Library.Version ||
             !Session.StudioValid(_active,Desk.Index,Desk.Locks) || Desk.CheckSetup(_active)!=null ||
+            _active.Fit!=default && !Forma.Refresh(true) ||
             _active.Shape!=null && !Forma.CanCommit(_active.Shape)) return false;
+        int verified=_active.Pieces.Where(p=>Presence(p.Slot)=="matched").Sum(p=>Slots.Bit(p.Slot));
         if (Session.KeepStudio(_active.Title) is not { } step) return false;
-        _keep = (step, _active, _actor);
+        _keep = (step, _active, _actor,verified);
         _active = null;
         return true;
     }

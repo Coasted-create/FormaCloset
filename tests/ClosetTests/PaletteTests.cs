@@ -59,6 +59,15 @@ internal static class PaletteTests
         Require(index.Search(new(Color:"red"),new(),0,false,0,20).Results.Single()==items[0],"Color filter");
         Require(PreviewPalette.Matches(items[0].Colors,"Rot") && !PreviewPalette.Matches(items[0].Colors,"blue"),"German color term");
         Require(OutfitMixer.Make(index,new(),0,[],"red",1,100,true)[0].Pieces.Contains(Fixture.Pick(items[0])),"Color mixer");
+        items[0].Vision=PreviewPalette.Describe(jpeg);
+        items[4].Vision=PreviewPalette.Describe(jpeg);
+        items[8].Vision=PreviewPalette.Describe(Image(0x1344df));
+        Require(items[0].Vision.Ready && items[0].Vision.Tags.Contains("vivid") && items[0].Vision.Tags.Contains("monochrome"),
+            "Visual tags computed from the thumbnail");
+        Require(index.Search(new(Similar:items[0].Id),new(),0,false,0,20).Results.First()==items[4],
+            "Palette and shape produce a visual match");
+        Require(index.Search(new(Similar:items[0].Id),new(),0,true,0,20).Total==0 &&
+            index.Search(new(Query:"vivid"),new(),0,true,0,20).Total==0,"Image features require photo access");
         Console.WriteLine($"PASS {Checks-initial} preview color checks, 100 damaged thumbnail samples");
     }
 }

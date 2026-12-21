@@ -63,6 +63,20 @@ internal sealed partial class StudioView
                 ImGui.EndPopup();
             }
             Divider();
+            bool setups=Prefs.LearnSetups;
+            if(ImGui.Checkbox(T("Reuse working setups","Funktionierende Auswahlen nutzen"),ref setups))
+            { Prefs.LearnSetups=setups; _desk.Changed(true); }
+            Wrap(T("Applies remembered variants and toggles to new drafts and suggestions for the same body. Keep remembers confirmed choices.",
+                "Nutzt Varianten und Optionen für denselben Körper in neuen Entwürfen und Vorschlägen. Behalten merkt bestätigte Einstellungen."),Faint);
+            if(Prefs.Working.Count>0 && ImGui.SmallButton(T("Clear remembered setups","Gemerkte Auswahlen löschen")+$" · {Prefs.Working.Count}"))
+                ImGui.OpenPopup("##clearSetups");
+            if(ImGui.BeginPopup("##clearSetups"))
+            {
+                if(ImGui.Button(T("Forget all setups","Alle Auswahlen vergessen")))
+                { Prefs.Working.Clear(); _desk.Changed(true); ImGui.CloseCurrentPopup(); }
+                ImGui.EndPopup();
+            }
+            Divider();
             _theme.HeadingText(T("Wardrobe tools","Werkzeuge"));
             Wrap(T("Open the full closet for dyes, detailed mod options, fitting, sorting and the character overlay.",
                 "Vollansicht für Farben, Mod-Optionen, Passform, Sortierung und Charakter-Overlay."));
@@ -171,6 +185,17 @@ internal sealed partial class StudioView
                     "Teilt geschätzte Vorschaufarben und auf Anfrage erzeugte Kleidungsfotos. Keine Screenshots oder Titelbilder."));
                 ImGui.Checkbox(T("Allow temporary try-ons","Anprobieren erlauben"),ref preview);
                 link.Permissions(photos,preview);
+                if(preview)
+                {
+                    int limit=link.ReviewLimit;
+                    ImGui.SetNextItemWidth(Math.Min(165*S,Width*.4f));
+                    if(ImGui.SliderInt(T("Live corrections","Live-Korrekturen"),ref limit,0,8,"%d",ImGuiSliderFlags.AlwaysClamp))
+                        link.SetLimit(limit);
+                    Wrap(T("Per chat session. Zero allows try-ons without live corrections. Review photos require separate access.",
+                        "Pro Chat-Sitzung. Null erlaubt Anproben ohne Live-Korrekturen. Für Bilder ist eine separate Freigabe nötig."),Faint);
+                    if(link.LiveEdits>0 && ImGui.SmallButton(T("Reset counter","Zähler zurücksetzen")+$" · {link.LiveEdits} / {limit}"))
+                        link.ResetReviews();
+                }
                 var access=link.Forma;
                 bool shapes=link.AllowShapes, views=link.AllowViews, design=link.AllowDesign;
                 if (access.Available || shapes || views || design)
@@ -185,6 +210,10 @@ internal sealed partial class StudioView
                         "Forma steuert Gesicht, Körper und Kamera. Ausschnitte können andere Spieler oder die Oberfläche zeigen. Angefragte Bilder gehen an deinen Chat-Anbieter."));
                     ImGui.Checkbox(T("Allow character design","Charakterbearbeitung erlauben"),ref design);
                     link.ShareForma(shapes,views,design);
+                    if(shapes && design)Wrap(link.CanFit
+                        ?T("Outfit fit available. Only temporary adjustments are allowed.","Passform verfügbar. Nur vorübergehende Anpassungen sind erlaubt.")
+                        :T("For fit changes also allow temporary fit and chat edits in Forma.",
+                            "Für Passformänderungen aktiviere auch vorübergehende Anpassungen und Chat-Bearbeitung in Forma."),Muted);
                     if (shapes && !access.Shapes || views && !access.Views && !access.Face || design && !access.Edits)
                         Wrap(T("Also enable matching access in Forma. Views and edits require its live editor.",
                             "Aktiviere auch die passenden Freigaben in Forma. Ansichten und Änderungen erfordern den Live-Editor."),Gold);

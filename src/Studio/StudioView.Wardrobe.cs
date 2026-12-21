@@ -9,7 +9,7 @@ namespace FormaCloset.Studio;
 
 internal sealed partial class StudioView
 {
-    private string _search = "", _shelf = "", _set = "", _labels = "", _color = "";
+    private string _search = "", _shelf = "", _set = "", _labels = "", _color = "", _similar = "";
     private int _slot = -1;
     private bool _stars, _sets, _newest, _excluded;
     private (ClothingIndex, SearchFilter, long, int)? _filterStamp;
@@ -18,7 +18,7 @@ internal sealed partial class StudioView
 
     private void ResetFilters()
     {
-        _search = _shelf = _set = _details = _color = "";
+        _search = _shelf = _set = _details = _color = _similar = "";
         _slot = -1;
         _stars = _sets = _newest = _excluded = false;
     }
@@ -73,8 +73,9 @@ internal sealed partial class StudioView
         ImGui.SameLine();
         ColorFilter(h);
         ImGui.PopStyleVar();
-        var filter = new SearchFilter(_search, _shelf, _slot, _stars, _sets, _excluded, _newest, _set, _color);
-        var stamp = (Index, filter, _desk.Revision, _color.Length==0 ? 0 : _desk.ColorVersion);
+        if(_similar!="" && !Index.ById.ContainsKey(_similar))_similar="";
+        var filter = new SearchFilter(_search, _shelf, _slot, _stars, _sets, _excluded, _newest, _set, _color,_similar);
+        var stamp = (Index, filter, _desk.Revision, _color.Length+_similar.Length+_search.Length==0 ? 0 : _desk.ColorVersion);
         if (_filterStamp != stamp)
         {
             filterChanged = _filterStamp?.Item2 != filter;
@@ -90,6 +91,8 @@ internal sealed partial class StudioView
             ImGui.AlignTextToFramePadding();
             ImGui.TextColored(Muted, number);
         }
+        if (_similar!="" && Index.ById.TryGetValue(_similar,out var match) &&
+            ActionButton("similar",T("Similar to ","Ähnlich wie ")+Short(match.Name,Width-180*S),Fa.Times)) _similar="";
         if (_set.Length != 0 && ActionButton("allpieces", T("Back to all sets","Alle Sets"), Fa.ArrowLeft)) _set = "";
         if (_grid.Length == 0)
         {
@@ -257,8 +260,24 @@ internal sealed partial class StudioView
         var w = Width;
         var size = new Vector2(Math.Min(w, 215*S), 218*S);
         var a = ImGui.GetCursorScreenPos();
-        ImGui.Dummy(size);
+        if(ImGui.InvisibleButton("##garmentZoom",size))ImGui.OpenPopup("##largeGarment");
+        Hint(T("Click for a larger preview","Zum Vergrößern klicken"));
         Artwork(item.Key, a, a+size, 12*S);
+        var screen=ImGui.GetIO().DisplaySize;
+        float edge=Math.Max(128*S,Math.Min(screen.X,screen.Y)*.73f);
+        ImGui.SetNextWindowSize(new Vector2(edge+36*S,edge+88*S));
+        if(ImGui.BeginPopup("##largeGarment"))
+        {
+            try
+            {
+                Label(Short(item.Name,Width),Accent);
+                var start=ImGui.GetCursorScreenPos();
+                if(ImGui.InvisibleButton("##dismissPreview",new(edge)))ImGui.CloseCurrentPopup();
+                Artwork(item.Key,start,start+new Vector2(edge),10*S);
+                if(ImGui.SmallButton(T("Close","Schließen")))ImGui.CloseCurrentPopup();
+            }
+            finally{ImGui.EndPopup();}
+        }
         if (w >= 450*S) ImGui.SameLine();
         ImGui.BeginGroup();
         Wrap(item.Name, Text);
@@ -291,6 +310,16 @@ internal sealed partial class StudioView
                 if (_desk.Add(item, slot, true) == null) _details = "";
         }
         ImGui.EndGroup();
+        if(item.Vision.Tags.Length!=0)Wrap(T("Visual hints · ","Bildmerkmale · ")+string.Join(" · ",item.Vision.Tags.Select(VisualSignature.Label)),Faint);
+        if(ActionButton("similarItems",T("Find similar pieces","Ähnliche Teile suchen"),Fa.Images))
+        { ResetFilters();_similar=item.Id;_resetScroll=true; }
+        Hint(T("Orders alternatives by garment type, thumbnail palette and shape.","Sortiert nach Typ, Vorschaubildfarben und Form."));
+        if(ActionButton("anchor",T("Build around this piece","Mit diesem Teil kombinieren"),Fa.Dice,0,false,
+            Room.Ready && ClothingIndex.Eligible(item,Prefs,_desk.Locks,Words.Banned(Prefs.Avoid))))
+        {
+            _desk.Intent=_desk.Intent with {Slot=-1};
+            if(_desk.Shuffle(_mixTerms,item)==null)Navigate(Section.Stylist);
+        }
         Feedback(new Ensemble(item.Name,"",[new(item.Key, Slots.All(item.SlotsMask).First())]));
         ModOptions(item);
         if (Index.IsSet(item))

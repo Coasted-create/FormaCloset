@@ -127,8 +127,15 @@ internal sealed class ClothingIndex
             (!filter.Favorites || g.Favorite(p)) && (!filter.Sets || IsSet(g)) &&
             (!filter.Excluded || p.Excluded.Contains(g.StorageKey)) &&
             (!assistant || Eligible(g, p, locks, banned)) &&
-            terms.All(t => g.Matches(t,p)));
-        if (filter.Newest) result = result.OrderByDescending(g => g.Added);
+            terms.All(t => g.Matches(t,p,!assistant || filter.Visual)));
+        if (filter.Similar.Length!=0)
+        {
+            if (assistant && !filter.Visual || !ById.TryGetValue(filter.Similar,out var target) ||
+                assistant && !Eligible(target,p,locks,banned))return new([],0);
+            result=result.Where(g=>g.Family!=target.Family && (g.Shelf==target.Shelf || (g.SlotsMask & target.SlotsMask)!=0))
+                .OrderByDescending(g=>VisualSignature.Similarity(target,g)).ThenBy(g=>g.Name);
+        }
+        else if (filter.Newest) result = result.OrderByDescending(g => g.Added);
         else if (assistant) result = result.OrderByDescending(g => StyleMemory.Affinity(g,p) + (g.Favorite(p) ? 5 : 0))
             .ThenByDescending(g => g.Fit == FitHint.Matches);
         var matches = result.ToArray();
